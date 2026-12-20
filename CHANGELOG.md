@@ -8,6 +8,7 @@
 ## v1.7.2 – 2026-12-20
 
 - **worker:** Ist die Quelle nicht erreichbar, nennt die Fehlerseite (nur nach Login) den Grund – z. B. App nicht installiert, Schlüssel ungültig, fehlende Berechtigung.
+- **worker:** Karte mit Bezirksflächen lädt wieder – vorher brach sie mit „Kartendaten nicht ladbar (Cannot read properties of undefined (reading 'min'))“ ab.
 
 ## v1.7.1 – 2026-12-20
 

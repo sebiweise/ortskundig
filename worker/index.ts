@@ -458,8 +458,8 @@ Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
 				schild.style.cssText = 'background:#fff;border:2px solid ' + farbeFuer(name) + ';color:' + farbeFuer(name) + ';font-weight:700;border-radius:4px;padding:0 4px;text-align:center;width:max-content';
 				L.marker(mitte, { icon: L.divIcon({ html: schild, className: '', iconSize: null }), interactive: false }).addTo(schilder);
 			}
-			ebenen.Bezirke = L.layerGroup([gruppe, schilder]).addTo(karte);
-			if (abdeckung) ebenen['Außerhalb grau'] = abdeckung.addTo(karte);
+			ebenen.Bezirke = L.layerGroup([gruppe, schilder]);
+			if (abdeckung) ebenen['Außerhalb grau'] = abdeckung;
 			grenzen = gruppe.getBounds();
 			auswahl.value = 'bezirk';
 		} else {
@@ -477,7 +477,7 @@ Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
 				}
 				layer.bindPopup(box);
 			}
-		}).addTo(karte);
+		});
 		ebenen.Firmen = punkte;
 		const einfaerben = () => punkte.eachLayer((l) => {
 			const p = l.feature.properties;
@@ -485,13 +485,19 @@ Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
 		});
 		auswahl.addEventListener('change', einfaerben);
 		einfaerben();
-		L.control.layers(null, ebenen, { collapsed: false }).addTo(karte);
 		if (punkte.getLayers().length) grenzen = grenzen ? grenzen.extend(punkte.getBounds()) : punkte.getBounds();
+		// Erst die Ansicht setzen, dann die Ebenen hinzufügen: Ohne Ansicht stellt Leaflet sie zurück und
+		// zeichnet Flächen beim Laden womöglich, bevor der Renderer seine Grenzen kennt (undefined.min).
 		if (grenzen) karte.fitBounds(grenzen, { padding: [20, 20] });
 		else karte.setView([51.16, 10.45], 6);
+		for (const ebene of Object.values(ebenen)) ebene.addTo(karte);
+		L.control.layers(null, ebenen, { collapsed: false }).addTo(karte);
 		if (!firmen) throw new Error('keine Firmen');
 	})
-	.catch((e) => { document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').'; if (!karte.getBounds) karte.setView([51.16, 10.45], 6); });`;
+	.catch((e) => {
+		document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').';
+		try { karte.getCenter(); } catch { karte.setView([51.16, 10.45], 6); }
+	});`;
 	const kopf = `<link rel="stylesheet" href="${LEAFLET_CSS}" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="${LEAFLET_JS}" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>`;
 	const inhalt = `<p><a href="/">← Übersicht</a> · <a href="${jahresLink(liste, jahr)}">Jahr ${html(jahr)}</a></p><h1>Karte ${html(jahr)}</h1>

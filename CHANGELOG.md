@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Bericht:** Prüft die Bezirkskarte gegen die Straßen aus OpenStreetMap: Er warnt, wenn die Linien deutlich neben den Straßen ihrer Bezirke liegen (z. B. verschoben aus einer PDF übernommen), und nennt Straßennamen aus `bezirke`, die es im Gebiet nicht gibt – mit der wahrscheinlich gemeinten Schreibweise. Nur mit Geofabrik als Quelle.
+
 ## v1.8.1 – 2026-12-20
 
 - **Action:** pusht den PR-Branch mit dem Input `token` statt mit dem Token von `actions/checkout`. Mit dem Token einer GitHub-App laufen die Prüfungen im Pull Request dann ohne Freigabe; README erklärt die Einrichtung.

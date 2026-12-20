@@ -7,6 +7,7 @@ import {
 	type Feature,
 	featureZuElement,
 	imGebiet,
+	strassenAus,
 	ladeAuszug,
 	leseGeojsonSeq,
 	mittelpunkt,
@@ -213,5 +214,41 @@ describe('Wiederholen', () => {
 			)
 		).rejects.toBe(fehler);
 		expect(fehlerText(fehler)).toBe('fetch failed (ETIMEDOUT)');
+	});
+});
+
+describe('strassenAus', () => {
+	it('liest benannte Straßen als Linien, auch mit Doppelnamen', () => {
+		const linie = (
+			name: string | null,
+			highway: string | null,
+			coordinates: number[][]
+		): Feature => ({
+			type: 'Feature',
+			properties: { name, highway },
+			geometry: { type: 'LineString', coordinates }
+		});
+		const { linien, namen } = strassenAus([
+			linie('Bonner Straße / Ohligser Straße', 'secondary', [
+				[7, 51],
+				[7.01, 51]
+			]),
+			linie('Bonner Straße', 'secondary', [
+				[7.01, 51],
+				[7.02, 51]
+			]),
+			linie('Rhein', null, [
+				[6, 51],
+				[6.1, 51]
+			]),
+			linie(null, 'service', [
+				[6, 51],
+				[6.1, 51]
+			])
+		]);
+		expect(namen.sort()).toEqual(['Bonner Straße', 'Ohligser Straße']);
+		expect(linien.get('bonnerstrasse')).toHaveLength(2);
+		expect(linien.get('ohligserstrasse')).toHaveLength(1);
+		expect(linien.has('rhein')).toBe(false);
 	});
 });

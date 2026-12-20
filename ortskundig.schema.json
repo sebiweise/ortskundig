@@ -107,6 +107,19 @@
 					"Wiescheid": ["Hauptstraße 100-400", "Wiescheider Straße"]
 				}
 			]
+		},
+		"bezirke_karte": {
+			"type": "string",
+			"minLength": 1,
+			"description": "GeoJSON-Datei mit den Bezirken als Linien entlang der Sammelstraßen oder als Flächen, Eigenschaft „bezirk“ je Feature (z. B. mit geojson.io gezeichnet). Firmen kommen in den nächstgelegenen Bezirk, den die Straßenliste für ihre Straße nennt.",
+			"examples": ["bezirke.geojson"]
+		},
+		"bezirke_abstand": {
+			"type": "number",
+			"minimum": 5,
+			"maximum": 500,
+			"default": 60,
+			"description": "Höchster Abstand in Metern zwischen Firma und Bezirkslinie, damit sie dem Bezirk zugeordnet wird."
 		}
 	}
 }

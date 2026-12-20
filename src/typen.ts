@@ -57,6 +57,10 @@ export interface Config {
 	titel: string;
 	/** Sammelbezirke: Bezirk → Straßen (optional mit Hausnummernbereich, z. B. "Hauptstraße 1-99"). */
 	bezirke: Record<string, string[]>;
+	/** GeoJSON mit Bezirkslinien/-flächen (Eigenschaft „bezirk“), relativ zum Verzeichnis. */
+	bezirke_karte?: string;
+	/** Höchster Abstand in Metern zwischen Firma und Bezirkslinie (Standard 60). */
+	bezirke_abstand: number;
 }
 
 /** Ein Element aus der Overpass-Antwort (`out center tags`). */

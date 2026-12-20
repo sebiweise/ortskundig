@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Bezirkskarte:** Neue Optionen `bezirke_karte` (GeoJSON mit Bezirkslinien oder -flächen) und `bezirke_abstand`. Geteilte und nur abschnittsweise besammelte Straßen werden nach Lage zugeordnet; mit Karte darf eine Straße in mehreren Bezirken stehen.
+
 ## v1.4.0 – 2026-12-20
 
 - **worker:** Listen direkt aus dem Repo statt aus R2 – über eine GitHub-App mit „Contents: Read-only“ (Inputs `github-app-id`, `github-app-schluessel`, `github-repo`, `github-ref`, `verzeichnis`). Ausgeliefert wird nur `data/<jahr>/`. `bucket` ist jetzt optional. Fällt die Quelle aus, antwortet der Worker mit 502.

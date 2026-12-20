@@ -24,7 +24,8 @@ const cfg: Config = {
 	plz_standard: '40764',
 	impressum: true,
 	titel: 'Firmenliste',
-	bezirke: {}
+	bezirke: {},
+	bezirke_abstand: 60
 };
 
 const elemente: OsmElement[] = [

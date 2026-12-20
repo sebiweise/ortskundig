@@ -16,7 +16,8 @@ const cfg: Config = {
 	ort: 'Langenfeld',
 	impressum: true,
 	titel: 'Firmenliste',
-	bezirke: {}
+	bezirke: {},
+	bezirke_abstand: 60
 };
 
 const leer = mkdtempSync(path.join(tmpdir(), 'gebiet-leer-'));

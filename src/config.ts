@@ -42,8 +42,16 @@ export function pruefeConfig(roh: unknown): Config {
 		kontakt: text('kontakt', false),
 		impressum: c.impressum === undefined ? true : (c.impressum as boolean),
 		titel: text('titel', false) || 'Firmenliste',
-		bezirke: {}
+		bezirke: {},
+		bezirke_karte: text('bezirke_karte', false) || undefined,
+		bezirke_abstand: c.bezirke_abstand === undefined ? 60 : (c.bezirke_abstand as number)
 	};
+	if (
+		typeof cfg.bezirke_abstand !== 'number' ||
+		!(cfg.bezirke_abstand >= 5 && cfg.bezirke_abstand <= 500)
+	) {
+		fehler.push('„bezirke_abstand“ muss eine Zahl zwischen 5 und 500 (Meter) sein.');
+	}
 	if (c.bezirke !== undefined) {
 		const b = c.bezirke;
 		const ok =
@@ -64,7 +72,7 @@ export function pruefeConfig(roh: unknown): Config {
 					v.map((x) => x.trim())
 				])
 			);
-			fehler.push(...pruefeBezirke(cfg.bezirke));
+			fehler.push(...pruefeBezirke(cfg.bezirke, !!cfg.bezirke_karte));
 		} else {
 			fehler.push(
 				'„bezirke“ muss die Form { "Bezirk": ["Straße", "Straße 1-99"] } haben (jeder Bezirk mit mindestens einer Straße).'

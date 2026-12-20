@@ -42,7 +42,11 @@ export function regelnAus(bezirke: Bezirke): Regel[] {
 }
 
 /** Fehler in der Bezirks-Konfiguration (doppelte Straßen, verdrehte Bereiche). */
-export function pruefeBezirke(bezirke: Bezirke): string[] {
+/**
+ * Mit Bezirkskarte darf eine Straße ganz in mehreren Bezirken stehen – die Karte entscheidet
+ * dann anhand der Lage.
+ */
+export function pruefeBezirke(bezirke: Bezirke, mitKarte = false): string[] {
 	const fehler: string[] = [];
 	const ganz = new Map<string, string>();
 	for (const r of regelnAus(bezirke)) {
@@ -50,7 +54,7 @@ export function pruefeBezirke(bezirke: Bezirke): string[] {
 		if (r.von !== undefined && r.bis !== undefined && r.von > r.bis) {
 			fehler.push(`„bezirke“ → „${r.bezirk}“: Hausnummernbereich ${r.von}-${r.bis} ist verdreht.`);
 		}
-		if (r.von === undefined) {
+		if (r.von === undefined && !mitKarte) {
 			const vorher = ganz.get(r.strasse);
 			if (vorher) {
 				fehler.push(
@@ -65,25 +69,154 @@ export function pruefeBezirke(bezirke: Bezirke): string[] {
 
 const nummer = (hausnummer: string) => Number(/\d+/.exec(hausnummer)?.[0] ?? NaN);
 
+/** Punkt als [lon, lat]. */
+type Punkt = [number, number];
+
+/**
+ * Bezirkskarte: je Bezirk Linien (Straßenzüge) und Flächen aus einer GeoJSON-Datei, z. B. mit
+ * geojson.io gezeichnet. Jedes Feature braucht die Eigenschaft „bezirk“.
+ */
+export interface BezirksKarte {
+	linien: Map<string, Punkt[][]>;
+	flaechen: Map<string, Punkt[][]>;
+}
+
+/** GeoJSON lesen; Fehler verständlich melden. */
+export function leseBezirksKarte(geojson: unknown): BezirksKarte {
+	const karte: BezirksKarte = { linien: new Map(), flaechen: new Map() };
+	const fc = geojson as { type?: string; features?: unknown[] };
+	if (fc?.type !== 'FeatureCollection' || !Array.isArray(fc.features)) {
+		throw new Error('Bezirkskarte: erwartet eine GeoJSON-FeatureCollection.');
+	}
+	fc.features.forEach((roh, i) => {
+		const f = roh as {
+			properties?: { bezirk?: unknown };
+			geometry?: { type: string; coordinates: unknown };
+		};
+		const bezirk = typeof f.properties?.bezirk === 'string' ? f.properties.bezirk.trim() : '';
+		if (!bezirk) throw new Error(`Bezirkskarte: Feature ${i + 1} hat keine Eigenschaft „bezirk“.`);
+		const g = f.geometry;
+		const dazu = (m: Map<string, Punkt[][]>, teile: Punkt[][]) =>
+			m.set(bezirk, [...(m.get(bezirk) ?? []), ...teile]);
+		if (g?.type === 'LineString') dazu(karte.linien, [g.coordinates as Punkt[]]);
+		else if (g?.type === 'MultiLineString') dazu(karte.linien, g.coordinates as Punkt[][]);
+		else if (g?.type === 'Polygon') dazu(karte.flaechen, [(g.coordinates as Punkt[][])[0]]);
+		else if (g?.type === 'MultiPolygon')
+			dazu(
+				karte.flaechen,
+				(g.coordinates as Punkt[][][]).map((p) => p[0])
+			);
+		else throw new Error(`Bezirkskarte: Feature ${i + 1} ist weder Linie noch Fläche.`);
+	});
+	return karte;
+}
+
+export const bezirkeDerKarte = (k: BezirksKarte) =>
+	[...new Set([...k.linien.keys(), ...k.flaechen.keys()])].sort(
+		new Intl.Collator('de', { numeric: true }).compare
+	);
+
+/** Abstand in Metern (lokal eben gerechnet – für ein Stadtgebiet genau genug). */
+function abstand(p: Punkt, teile: Punkt[][]): number {
+	const kx = 111_320 * Math.cos((p[1] * Math.PI) / 180);
+	const ky = 110_540;
+	let best = Infinity;
+	for (const teil of teile) {
+		for (let i = 0; i + 1 < teil.length; i++) {
+			const ax = (teil[i][0] - p[0]) * kx;
+			const ay = (teil[i][1] - p[1]) * ky;
+			const bx = (teil[i + 1][0] - p[0]) * kx;
+			const by = (teil[i + 1][1] - p[1]) * ky;
+			const dx = bx - ax;
+			const dy = by - ay;
+			const l = dx * dx + dy * dy;
+			const t = l ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l)) : 0;
+			best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+		}
+	}
+	return best;
+}
+
+function innen(p: Punkt, ring: Punkt[]): boolean {
+	let drin = false;
+	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+		const [xi, yi] = ring[i];
+		const [xj, yj] = ring[j];
+		if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) drin = !drin;
+	}
+	return drin;
+}
+
+/** Abstand einer Firma zum Bezirk: 0 innerhalb einer Fläche, sonst zur nächsten Linie/Kante. */
+function abstandZuBezirk(p: Punkt, karte: BezirksKarte, bezirk: string): number {
+	const flaechen = karte.flaechen.get(bezirk) ?? [];
+	if (flaechen.some((r) => innen(p, r))) return 0;
+	return Math.min(abstand(p, karte.linien.get(bezirk) ?? []), abstand(p, flaechen));
+}
+
 /**
  * Trägt den Bezirk in `bezirk` ein, sofern ihn nicht schon ergaenzungen.csv gesetzt hat.
- * Bereiche gehen ganzen Straßen vor; ohne Hausnummer zählt nur die ganze Straße.
- * Liefert die Straßen, die keinem Bezirk zugeordnet sind.
+ *
+ * Ohne Karte: Bereiche gehen ganzen Straßen vor; ohne Hausnummer zählt nur die ganze Straße.
+ * Mit Karte: Die Straßenliste nennt die möglichen Bezirke (ohne Liste: alle der Karte); die Firma
+ * kommt in den nächstgelegenen davon, wenn sie höchstens `maxAbstand` Meter von dessen Linie
+ * entfernt ist – so werden geteilte und nur abschnittsweise besammelte Straßen richtig zugeordnet.
+ *
+ * Liefert Straßen, die in der Config fehlen dürften (ohne Karte: nicht gelistet; mit Karte:
+ * nicht gelistet, aber nahe an einer Bezirkslinie).
  */
-export function ordneBezirke(firmen: Firma[], bezirke: Bezirke): string[] {
+export function ordneBezirke(
+	firmen: Firma[],
+	bezirke: Bezirke,
+	karte?: BezirksKarte,
+	maxAbstand = 60
+): string[] {
 	const regeln = regelnAus(bezirke);
-	if (!regeln.length) return [];
+	if (!regeln.length && !karte) return [];
+	const kartenBezirke = karte ? bezirkeDerKarte(karte) : [];
 	const offen = new Map<string, string>();
 	for (const f of firmen) {
 		if (f.bezirk) continue;
 		const s = normalisiereStrasse(f.strasse);
 		const n = nummer(f.hausnummer);
-		const passend =
-			regeln.find(
-				(r) => r.strasse === s && r.von !== undefined && n >= r.von && n <= (r.bis ?? n)
-			) ?? regeln.find((r) => r.strasse === s && r.von === undefined);
-		if (passend) f.bezirk = passend.bezirk;
-		else if (f.strasse) offen.set(s, f.strasse);
+		const bereich = regeln.filter(
+			(r) => r.strasse === s && r.von !== undefined && n >= r.von && n <= (r.bis ?? n)
+		);
+		const ganz = regeln.filter((r) => r.strasse === s && r.von === undefined);
+		const gelistet = regeln.some((r) => r.strasse === s);
+		const kandidaten = [...new Set((bereich.length ? bereich : ganz).map((r) => r.bezirk))];
+		const p: Punkt = [Number(f.lon), Number(f.lat)];
+		const mitLage = karte && f.lat && f.lon && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+		if (!mitLage) {
+			if (kandidaten.length === 1) f.bezirk = kandidaten[0];
+			else if (f.strasse && !gelistet) offen.set(s, f.strasse);
+			continue;
+		}
+		const pruefen = regeln.length ? kandidaten : kartenBezirke;
+		const naechster = pruefen
+			.map((b) => ({
+				b,
+				d: karte.linien.has(b) || karte.flaechen.has(b) ? abstandZuBezirk(p, karte, b) : NaN
+			}))
+			.filter((x) => !Number.isNaN(x.d))
+			.sort((a, b) => a.d - b.d)[0];
+		if (naechster && naechster.d <= maxAbstand) f.bezirk = naechster.b;
+		else if (
+			kandidaten.length === 1 &&
+			!karte.linien.has(kandidaten[0]) &&
+			!karte.flaechen.has(kandidaten[0])
+		) {
+			// Bezirk ohne Linien in der Karte: Straßenliste entscheidet.
+			f.bezirk = kandidaten[0];
+		} else if (
+			f.strasse &&
+			!gelistet &&
+			regeln.length &&
+			kartenBezirke.some((b) => abstandZuBezirk(p, karte, b) <= maxAbstand)
+		) {
+			offen.set(s, f.strasse);
+		}
 	}
 	const deutsch = new Intl.Collator('de');
 	return [...offen.values()].sort(deutsch.compare);

@@ -546,7 +546,11 @@ export default {
 			objekt = await quelle.get(pfad);
 		} catch (e) {
 			console.error((e as Error).message);
-			return antwort(502, 'Die Listen sind gerade nicht abrufbar. Bitte später erneut versuchen.');
+			// Nur angemeldete Personen sehen den Grund; er enthält keine Geheimnisse.
+			return antwort(
+				502,
+				`Die Listen sind gerade nicht abrufbar. Bitte später erneut versuchen.\n\nGrund: ${(e as Error).message}`
+			);
 		}
 		if (!objekt) return antwort(404, 'Nicht gefunden.');
 		const dateiname = pfad.split('/').at(-1) ?? 'datei';

@@ -61,13 +61,21 @@ export function pkcs8Aus(pem: string): Uint8Array<ArrayBuffer> {
 
 /** JWT der App (RS256, 9 Minuten gültig, 60 s Puffer für Uhrenabweichung). */
 export async function appJwt(appId: string, pem: string, jetzt = Date.now()): Promise<string> {
-	const key = await crypto.subtle.importKey(
-		'pkcs8',
-		pkcs8Aus(pem),
-		{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-		false,
-		['sign']
-	);
+	let key: CryptoKey;
+	try {
+		key = await crypto.subtle.importKey(
+			'pkcs8',
+			pkcs8Aus(pem),
+			{ name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+			false,
+			['sign']
+		);
+	} catch (e) {
+		throw new Error(
+			`Der private Schlüssel der GitHub-App ist ungültig oder unvollständig (${(e as Error).message}). Inhalt der .pem-Datei vollständig als Secret setzen.`,
+			{ cause: e }
+		);
+	}
 	const s = Math.floor(jetzt / 1000);
 	const daten = `${textB64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${textB64url(JSON.stringify({ iat: s - 60, exp: s + 540, iss: appId }))}`;
 	const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(daten));
@@ -98,8 +106,13 @@ async function installationsToken(
 	if (tokenCache?.schluessel === cacheSchluessel && tokenCache.bis > jetzt) return tokenCache.token;
 	const jwt = await appJwt(k.appId, k.schluessel, jetzt);
 	const inst = await holen(`${API}/repos/${k.repo}/installation`, { headers: kopf(jwt) });
-	if (!inst.ok)
-		throw new Error(`GitHub-App ist für ${k.repo} nicht installiert (HTTP ${inst.status}).`);
+	if (!inst.ok) {
+		throw new Error(
+			inst.status === 404
+				? `GitHub-App ist für ${k.repo} nicht installiert (HTTP 404) – unter „Install App“ das Repo freigeben.`
+				: `GitHub lehnt die App ab (HTTP ${inst.status}${await grund(inst)}) – App-ID und Schlüssel prüfen.`
+		);
+	}
 	const { id } = (await inst.json()) as { id: number };
 	const res = await holen(`${API}/app/installations/${id}/access_tokens`, {
 		method: 'POST',
@@ -109,10 +122,21 @@ async function installationsToken(
 			permissions: { contents: 'read' }
 		})
 	});
-	if (!res.ok) throw new Error(`GitHub-Token nicht erhalten (HTTP ${res.status}).`);
+	if (!res.ok)
+		throw new Error(`GitHub-Token nicht erhalten (HTTP ${res.status}${await grund(res)}).`);
 	const { token, expires_at } = (await res.json()) as { token: string; expires_at: string };
 	tokenCache = { schluessel: cacheSchluessel, token, bis: Date.parse(expires_at) - 5 * 60_000 };
 	return token;
+}
+
+/** GitHubs eigene Fehlermeldung anhängen, z. B. „Bad credentials“. */
+async function grund(res: Response): Promise<string> {
+	try {
+		const { message } = (await res.json()) as { message?: string };
+		return message ? `: ${message}` : '';
+	} catch {
+		return '';
+	}
 }
 
 const repoPfad = (p: string) => p.split('/').map(encodeURIComponent).join('/');
@@ -129,7 +153,11 @@ export function githubSpeicher(k: GithubKonfig, holen: typeof fetch = fetch): R2
 			`${API}/repos/${k.repo}/git/trees/${encodeURIComponent(k.ref)}?recursive=1`,
 			{ headers: kopf(token) }
 		);
-		if (!res.ok) throw new Error(`Repo-Inhalt nicht lesbar (HTTP ${res.status}).`);
+		if (!res.ok) {
+			throw new Error(
+				`Repo-Inhalt nicht lesbar (HTTP ${res.status}${await grund(res)}) – hat die App „Contents: Read-only“ und gibt es den Branch ${k.ref}?`
+			);
+		}
 		const { tree } = (await res.json()) as {
 			tree: { path: string; type: string; size?: number; sha: string }[];
 		};

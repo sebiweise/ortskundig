@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Bezirkskarte:** Flächen gelten jetzt unabhängig von der Straßenliste – alles, was darin liegt, gehört zum Bezirk (z. B. Gewerbegebiete). Linien an gelisteten Straßen gehen vor.
+
 ## v1.5.0 – 2026-12-20
 
 - **Bezirkskarte:** Neue Optionen `bezirke_karte` (GeoJSON mit Bezirkslinien oder -flächen) und `bezirke_abstand`. Geteilte und nur abschnittsweise besammelte Straßen werden nach Lage zugeordnet; mit Karte darf eine Straße in mehreren Bezirken stehen.

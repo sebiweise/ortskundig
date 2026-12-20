@@ -162,6 +162,16 @@ describe('Bezirkskarte', () => {
 		expect(ohneLage.map((f) => f.bezirk)).toEqual(['Nord', '']);
 	});
 
+	it('ordnet Firmen in Flächen auch ohne gelistete Straße zu, Linien gehen vor', () => {
+		const firmen = [
+			at('g', 'Industriestraße', 7.025, 51.105), // in Fläche Feld, Straße nirgends gelistet
+			at('h', 'Hauptstraße', 7.005, 51.1102) // an Linie Nord
+		];
+		const offen = ordneBezirke(firmen, { Nord: ['Hauptstraße'], Süd: ['Hauptstraße'] }, karte, 60);
+		expect(firmen.map((f) => f.bezirk)).toEqual(['Feld', 'Nord']);
+		expect(offen).toEqual([]);
+	});
+
 	it('erlaubt doppelte Straßen nur mit Karte und meldet kaputte Dateien', () => {
 		expect(pruefeBezirke({ A: ['Hauptstraße'], B: ['Hauptstraße'] }, true)).toEqual([]);
 		expect(() =>

@@ -150,7 +150,8 @@ describe('Bezirkskarte', () => {
 			60
 		);
 		expect(firmen.map((f) => f.bezirk)).toEqual(['Nord', 'Süd', '', '', 'Feld']);
-		expect(offen).toEqual(['Nebenweg']);
+		// Die Karte hat Flächen: Nebenweg liegt außerhalb und gilt nicht als offen.
+		expect(offen).toEqual([]);
 	});
 
 	it('nutzt ohne Straßenliste alle Bezirke der Karte, ohne Koordinaten die Liste', () => {
@@ -170,6 +171,11 @@ describe('Bezirkskarte', () => {
 		const offen = ordneBezirke(firmen, { Nord: ['Hauptstraße'], Süd: ['Hauptstraße'] }, karte, 60);
 		expect(firmen.map((f) => f.bezirk)).toEqual(['Feld', 'Nord']);
 		expect(offen).toEqual([]);
+	});
+
+	it('meldet mit Flächen keine offenen Straßen außerhalb', () => {
+		const firmen = [at('d', 'Nebenweg', 7.005, 51.1101)];
+		expect(ordneBezirke(firmen, { Nord: ['Hauptstraße'] }, karte, 60)).toEqual([]);
 	});
 
 	it('erlaubt doppelte Straßen nur mit Karte und meldet kaputte Dateien', () => {

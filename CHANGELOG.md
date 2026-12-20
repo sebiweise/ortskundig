@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.2.1 – 2026-12-20
+
 - **hochladen:** Der Link-Kommentar kommt nur noch nach einem Merge in den PR. Bei einem Start von Hand stehen die Links nur in der Zusammenfassung des Laufs.
 - **worker:** Kaputte Adressen ergeben 400 statt eines Absturzes; ist der Schlüsseldienst von Access nicht erreichbar, liefert der Worker nichts aus (503). Erneutes Laden der Schlüssel bei unbekannter Schlüssel-ID höchstens einmal pro Minute.
 - **worker:** wrangler-Version kommt aus `package.json` und wird von Dependabot aktuell gehalten.

@@ -65,7 +65,7 @@ Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktpers
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.2.0
+         - uses: sebiweise/ortskundig@v1.2.1
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
@@ -135,7 +135,7 @@ jobs:
     if: vars.R2_BUCKET != ''
     steps:
       - uses: actions/checkout@v7
-      - uses: sebiweise/ortskundig/hochladen@v1.2.0
+      - uses: sebiweise/ortskundig/hochladen@v1.2.1
         with:
           konto-id: ${{ vars.R2_KONTO_ID }}
           zugriffsschluessel-id: ${{ secrets.R2_ZUGRIFFSSCHLUESSEL_ID }}
@@ -194,7 +194,7 @@ jobs:
   worker:
     runs-on: ubuntu-latest
     steps:
-      - uses: sebiweise/ortskundig/worker@v1.2.0
+      - uses: sebiweise/ortskundig/worker@v1.2.1
         with:
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           konto-id: ${{ vars.R2_KONTO_ID }}

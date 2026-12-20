@@ -147,28 +147,176 @@ function antwort(status: number, text: string): Response {
 
 const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+interface LaufInfo {
+	titel?: string;
+	jahr?: number;
+	erstellt?: string;
+	firmen?: number;
+	neu?: number;
+	weggefallen?: number;
+	mit_email?: number;
+	prioritaet_a?: number;
+	bezirke?: Record<string, number>;
+}
+
+const link = (key: string) => `/${key.split('/').map(encodeURIComponent).join('/')}`;
+const zahl = (n: unknown) => (typeof n === 'number' ? String(n) : '–');
+const DATEIART: [RegExp, string][] = [
+	[/\.xlsx$/, 'Excel-Liste'],
+	[/serienbrief\.csv$/, 'Serienbrief (Word)'],
+	[/bericht\.md$/, 'Bericht'],
+	[/karte\.geojson$/, 'Kartendaten']
+];
+
+function seite(titel: string, inhalt: string, extraKopf = ''): string {
+	return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(titel)}</title>${extraKopf}
+<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
+section{border:1px solid #ddd;border-radius:.5rem;padding:.25rem 1rem 1rem;margin:1rem 0}
+.zahlen{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:.5rem 0}.zahlen b{font-size:1.2rem}
+small{color:#555}button{font:inherit;padding:.4rem .9rem;cursor:pointer}</style></head>
+<body>${inhalt}<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
+}
+
+function htmlAntwort(inhalt: string, extra: Record<string, string> = {}): Response {
+	return new Response(inhalt, {
+		headers: {
+			...SICHERHEIT,
+			'Content-Type': 'text/html; charset=utf-8',
+			'Content-Security-Policy':
+				"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+			...extra
+		}
+	});
+}
+
+/**
+ * Startseite: je Liste und Jahr eine Karte mit Kennzahlen aus lauf.json und den Dateien,
+ * neueste Jahre zuerst. Dateien außerhalb von <liste>/<jahr>/ stehen unten.
+ */
 async function uebersicht(env: Env, praefix: string, email: string): Promise<Response> {
 	const eintraege: R2Liste['objects'] = [];
 	let cursor: string | undefined;
 	do {
-		const seite = await env.LISTEN.list({ prefix: praefix, cursor });
-		eintraege.push(...seite.objects);
-		cursor = seite.truncated ? seite.cursor : undefined;
+		const teil = await env.LISTEN.list({ prefix: praefix, cursor });
+		eintraege.push(...teil.objects);
+		cursor = teil.truncated ? teil.cursor : undefined;
 	} while (cursor && eintraege.length < 5000);
-	const zeilen = eintraege
-		.sort((a, b) => b.key.localeCompare(a.key, 'de'))
+
+	const gruppen = new Map<string, { liste: string; jahr: string; dateien: R2Liste['objects'] }>();
+	const weitere: R2Liste['objects'] = [];
+	for (const o of eintraege) {
+		const m = /^(.*)\/(\d{4})\/[^/]+$/.exec(o.key);
+		if (!m) {
+			weitere.push(o);
+			continue;
+		}
+		const g = gruppen.get(`${m[1]}/${m[2]}`) ?? { liste: m[1], jahr: m[2], dateien: [] };
+		g.dateien.push(o);
+		gruppen.set(`${m[1]}/${m[2]}`, g);
+	}
+	const sortiert = [...gruppen.values()]
+		.sort((a, b) => a.liste.localeCompare(b.liste, 'de') || b.jahr.localeCompare(a.jahr))
+		.slice(0, 30);
+
+	const abschnitte = await Promise.all(
+		sortiert.map(async (g) => {
+			let lauf: LaufInfo = {};
+			const laufDatei = g.dateien.find((d) => d.key.endsWith('/lauf.json'));
+			if (laufDatei) {
+				try {
+					lauf = (await new Response(
+						(await env.LISTEN.get(laufDatei.key))?.body
+					).json()) as LaufInfo;
+				} catch {
+					lauf = {};
+				}
+			}
+			const erstellt = lauf.erstellt ? new Date(lauf.erstellt) : g.dateien[0]?.uploaded;
+			const datum = erstellt
+				? erstellt.toLocaleString('de-DE', {
+						dateStyle: 'medium',
+						timeStyle: 'short',
+						timeZone: 'Europe/Berlin'
+					})
+				: '';
+			const dateien = g.dateien
+				.map((d) => ({ d, art: DATEIART.find(([re]) => re.test(d.key))?.[1] }))
+				.filter((x) => x.art && !x.d.key.endsWith('.geojson'))
+				.map(
+					({ d, art }) =>
+						`<li><a href="${link(d.key)}">${html(art ?? '')}</a> <small>${html(d.key.split('/').at(-1) ?? '')}</small></li>`
+				)
+				.join('');
+			const karte = g.dateien.some((d) => d.key.endsWith('/karte.geojson'))
+				? `<li><a href="/_/karte/${g.liste.split('/').map(encodeURIComponent).join('/')}/${g.jahr}">Karte</a></li>`
+				: '';
+			const bezirke = Object.entries(lauf.bezirke ?? {})
+				.map(([b, n]) => `${html(b)}: ${zahl(n)}`)
+				.join(' · ');
+			return `<section><h2>${html(lauf.titel ?? g.liste)} ${html(g.jahr)}</h2>
+<small>${html(g.liste)} · erstellt ${html(datum)}</small>
+${laufDatei ? `<div class="zahlen"><span><b>${zahl(lauf.firmen)}</b> Firmen</span><span><b>${zahl(lauf.neu)}</b> neu</span><span><b>${zahl(lauf.weggefallen)}</b> weggefallen</span><span><b>${zahl(lauf.mit_email)}</b> mit E-Mail</span><span><b>${zahl(lauf.prioritaet_a)}</b> Priorität A</span></div>` : ''}
+${bezirke ? `<p><small>Bezirke: ${bezirke}</small></p>` : ''}
+<ul>${dateien}${karte}</ul></section>`;
+		})
+	);
+	const rest = weitere
+		.sort((a, b) => a.key.localeCompare(b.key, 'de'))
 		.map(
 			(o) =>
-				`<li><a href="/${o.key.split('/').map(encodeURIComponent).join('/')}">${html(o.key)}</a> <small>(${Math.ceil(o.size / 1024)} KB, ${o.uploaded.toISOString().slice(0, 10)})</small></li>`
+				`<li><a href="${link(o.key)}">${html(o.key)}</a> <small>(${Math.ceil(o.size / 1024)} KB, ${o.uploaded.toISOString().slice(0, 10)})</small></li>`
 		)
-		.join('\n');
-	const seite = `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Listen</title></head>
-<body style="font-family:system-ui,sans-serif;max-width:48rem;margin:2rem auto;padding:0 1rem">
-<h1>Listen</h1><p>Angemeldet als ${html(email || 'unbekannt')}.</p>
-<ul>${zeilen || '<li>Noch keine Dateien.</li>'}</ul>
-<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
-	return new Response(seite, {
-		headers: { ...SICHERHEIT, 'Content-Type': 'text/html; charset=utf-8' }
+		.join('');
+	return htmlAntwort(
+		seite(
+			'Listen',
+			`<h1>Listen</h1><p>Angemeldet als ${html(email || 'unbekannt')}.</p>
+${abschnitte.join('\n') || '<p>Noch keine Listen.</p>'}
+${rest ? `<h2>Weitere Dateien</h2><ul>${rest}</ul>` : ''}`
+		)
+	);
+}
+
+const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+
+/** Karte mit Leaflet und OSM-Kacheln; die Punkte kommen aus karte.geojson (ohne Kontaktdaten). */
+function kartenseite(liste: string, jahr: string): Response {
+	const nonce = crypto.randomUUID().replaceAll('-', '');
+	const daten = `${link(`${liste}/${jahr}/karte.geojson`)}`;
+	const skript = `const karte = L.map('karte');
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }).addTo(karte);
+const farbe = { A: '#c62828', B: '#ef6c00', C: '#1565c0' };
+fetch(document.getElementById('karte').dataset.quelle, { credentials: 'same-origin' })
+	.then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+	.then((geo) => {
+		const ebene = L.geoJSON(geo, {
+			pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, weight: 1, color: '#222', fillOpacity: 0.85, fillColor: farbe[(f.properties.prioritaet || '').toUpperCase()] || '#777' }),
+			onEachFeature: (f, layer) => {
+				const p = f.properties, box = document.createElement('div');
+				for (const [k, v] of [['', p.name], ['', p.adresse], ['Kategorie', p.kategorie], ['Bezirk', p.bezirk], ['Priorität', p.prioritaet], ['Zuletzt gespendet', p.gespendet_zuletzt]]) {
+					if (!v) continue;
+					const z = document.createElement(k ? 'div' : 'strong');
+					z.textContent = k ? k + ': ' + v : v;
+					box.append(z, document.createElement('br'));
+				}
+				layer.bindPopup(box);
+			}
+		}).addTo(karte);
+		if (ebene.getLayers().length) karte.fitBounds(ebene.getBounds(), { padding: [20, 20] });
+		else karte.setView([51.16, 10.45], 6);
+	})
+	.catch((e) => { document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').'; karte.setView([51.16, 10.45], 6); });`;
+	const kopf = `<link rel="stylesheet" href="${LEAFLET_CSS}" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="${LEAFLET_JS}" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>`;
+	const inhalt = `<p><a href="/">← Übersicht</a></p><h1>Karte ${html(jahr)}</h1>
+<p><small>Farben: <span style="color:#c62828">● A</span> <span style="color:#ef6c00">● B</span> <span style="color:#1565c0">● C</span> <span style="color:#777">● ohne Priorität</span></small></p>
+<div id="karte" data-quelle="${html(daten)}" style="height:70vh;border-radius:.5rem"></div><p id="fehler"></p>
+<script nonce="${nonce}">${skript}</script>`;
+	return htmlAntwort(seite(`Karte ${jahr}`, inhalt, kopf), {
+		'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://tile.openstreetmap.org data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+		// Die OSM-Kachelserver verlangen einen Referer; übertragen wird nur die Adresse des Workers.
+		'Referrer-Policy': 'strict-origin'
 	});
 }
 
@@ -198,6 +346,9 @@ export default {
 		} catch {
 			return antwort(400, 'Ungültige Adresse.');
 		}
+		const karte = /^_\/karte\/(.+)\/(\d{4})$/.exec(pfad);
+		if (karte) return kartenseite(karte[1], karte[2]);
+		if (pfad.startsWith('_/')) return antwort(404, 'Nicht gefunden.');
 		if (pfad === '' || pfad.endsWith('/')) return uebersicht(env, pfad, email);
 
 		const objekt = await env.LISTEN.get(pfad);

@@ -115,7 +115,20 @@ describe('pruefeToken', () => {
 describe('Worker', () => {
 	const dateien: Record<string, string> = {
 		'haussammlung/aktuell.xlsx': 'xlsx-inhalt',
-		'haussammlung/2026/Firmenliste 2026.xlsx': 'liste-2026'
+		'haussammlung/2026/Firmenliste 2026.xlsx': 'liste-2026',
+		'haussammlung/2026/lauf.json': JSON.stringify({
+			titel: 'Firmenliste',
+			jahr: 2026,
+			erstellt: '2026-12-20T17:00:00Z',
+			firmen: 608,
+			neu: 12,
+			weggefallen: 3,
+			mit_email: 300,
+			prioritaet_a: 40,
+			bezirke: { Richrath: 300 }
+		}),
+		'haussammlung/2026/karte.geojson': '{"type":"FeatureCollection","features":[]}',
+		'haussammlung/2025/Firmenliste 2025.xlsx': 'liste-2025'
 	};
 	const bucket: R2Speicher = {
 		async get(key) {
@@ -201,6 +214,31 @@ describe('Worker', () => {
 			env
 		);
 		expect(res.status).toBe(503);
+	});
+
+	it('gruppiert die Übersicht nach Jahren mit Kennzahlen und Karte', async () => {
+		const html = await (await worker.fetch(anfrage('/', await token(gueltig())), env)).text();
+		expect(html.indexOf('Firmenliste 2026')).toBeLessThan(html.indexOf('haussammlung 2025'));
+		expect(html).toContain('<b>608</b> Firmen');
+		expect(html).toContain('Richrath: 300');
+		expect(html).toContain('href="/_/karte/haussammlung/2026"');
+		expect(html).toContain('href="/haussammlung/aktuell.xlsx"');
+	});
+
+	it('zeigt die Karte mit Nonce und eingeschränkter CSP', async () => {
+		const res = await worker.fetch(
+			anfrage('/_/karte/haussammlung/2026', await token(gueltig())),
+			env
+		);
+		const csp = res.headers.get('Content-Security-Policy') ?? '';
+		const nonce = /'nonce-([a-f0-9]+)'/.exec(csp)?.[1];
+		expect(nonce).toBeTruthy();
+		expect(await res.text()).toContain(`<script nonce="${nonce}">`);
+		expect(csp).toContain("connect-src 'self'");
+		expect((await worker.fetch(anfrage('/_/karte/x', await token(gueltig())), env)).status).toBe(
+			404
+		);
+		expect((await worker.fetch(anfrage('/_/karte/haussammlung/2026'), env)).status).toBe(403);
 	});
 
 	it('erlaubt nur Lesen', async () => {

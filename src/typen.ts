@@ -11,6 +11,7 @@ export const FELDER = [
 	'bezirk',
 	'kontaktperson',
 	'anrede_name',
+	'briefanrede',
 	'kontakt_quelle',
 	'email',
 	'telefon',

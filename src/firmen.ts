@@ -251,6 +251,7 @@ const UEBERNEHMEN = [
 	'ansprechpartner',
 	'kontaktperson',
 	'anrede_name',
+	'briefanrede',
 	'notiz',
 	'email',
 	'telefon',

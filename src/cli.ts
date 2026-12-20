@@ -19,10 +19,20 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { setzeKontakt } from './agent.ts';
+import { VERSION, setzeKontakt } from './agent.ts';
 import { blattName, nachLaufweg, ordneBezirke } from './bezirke.ts';
 import { type Rueckblick, rueckblick } from './ruecklauf.ts';
-import { leseCsv, schreibeCsv, schreibeXlsx, vergleiche, vorjahr } from './ausgabe.ts';
+import {
+	type Lauf,
+	karte,
+	leseCsv,
+	schreibeCsv,
+	schreibeXlsx,
+	vergleiche,
+	vorjahr
+} from './ausgabe.ts';
+import { SERIENBRIEF_FELDER, serienbrief } from './serienbrief.ts';
+import { normalisiereTelefon } from './telefon.ts';
 import { ladeConfig } from './config.ts';
 import { elementeZuFirmen, mischeErgaenzungen, sortiere } from './firmen.ts';
 import { osmAusGeofabrik } from './geofabrik.ts';
@@ -105,7 +115,10 @@ async function main(): Promise<void> {
 	if (cfg.impressum && !values['ohne-impressum'] && !values['input-json'])
 		await mitImpressum(firmen);
 	for (const f of firmen) f.kontakt_quelle ||= f.email || f.telefon ? 'OSM' : '';
-	for (const f of firmen) f.anrede_name ||= anredeName(f.kontaktperson);
+	for (const f of firmen) {
+		f.anrede_name ||= anredeName(f.kontaktperson);
+		f.telefon = normalisiereTelefon(f.telefon);
+	}
 	firmen = sortiere(firmen);
 	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke);
 	const mitBezirken = Object.keys(cfg.bezirke).length > 0;
@@ -118,6 +131,8 @@ async function main(): Promise<void> {
 	schreibeCsv(path.join(ziel, 'firmen.csv'), firmen);
 	schreibeCsv(path.join(ziel, 'neu.csv'), neu);
 	schreibeCsv(path.join(ziel, 'weggefallen.csv'), weg);
+	schreibeCsv(path.join(ziel, 'serienbrief.csv'), serienbrief(firmen, jahr), SERIENBRIEF_FELDER);
+	writeFileSync(path.join(ziel, 'karte.geojson'), JSON.stringify(karte(firmen)));
 	const blaetter: Record<string, Firma[]> = { Alle: firmen, Neu: neu, Weggefallen: weg };
 	if (mitBezirken) {
 		const vergeben = new Set(Object.keys(blaetter).map((k) => k.toLowerCase()));
@@ -161,6 +176,23 @@ async function main(): Promise<void> {
 				]
 			: [])
 	].join('\n');
+
+	const lauf: Lauf = {
+		titel: cfg.titel,
+		jahr,
+		erstellt: new Date().toISOString(),
+		firmen: firmen.length,
+		neu: neu.length,
+		weggefallen: weg.length,
+		mit_email: anzahl((f) => !!f.email),
+		mit_kontaktperson: anzahl((f) => !!f.kontaktperson),
+		prioritaet_a: anzahl((f) => f.prioritaet.toUpperCase() === 'A'),
+		bezirke: Object.fromEntries(
+			Object.keys(cfg.bezirke).map((b) => [b, anzahl((f) => f.bezirk === b)])
+		),
+		ortskundig: VERSION
+	};
+	writeFileSync(path.join(ziel, 'lauf.json'), `${JSON.stringify(lauf, null, '\t')}\n`);
 
 	console.log(bericht);
 	if (process.env.GITHUB_STEP_SUMMARY)

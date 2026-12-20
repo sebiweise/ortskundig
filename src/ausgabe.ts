@@ -30,12 +30,55 @@ export function leseCsv(datei: string): Record<string, string>[] {
 	);
 }
 
-export function schreibeCsv(datei: string, firmen: Firma[]): void {
+export function schreibeCsv<K extends string>(
+	datei: string,
+	zeilen: Record<K, string>[],
+	spalten: readonly K[] = FELDER as unknown as readonly K[]
+): void {
 	const csv = stringify(
-		firmen.map((f) => FELDER.map((k) => csvSchutz(f[k] ?? ''))),
-		{ header: true, columns: [...FELDER], delimiter: ';' }
+		zeilen.map((z) => spalten.map((k) => csvSchutz(z[k] ?? ''))),
+		{ header: true, columns: [...spalten], delimiter: ';' }
 	);
 	writeFileSync(datei, `\uFEFF${csv}`, 'utf8');
+}
+
+/**
+ * Punkte für die Karte im Worker. Bewusst ohne Kontaktpersonen, E-Mail und Telefon:
+ * Die Karte zeigt nur, wo welche Firma ist.
+ */
+export function karte(firmen: Firma[]): object {
+	return {
+		type: 'FeatureCollection',
+		features: firmen
+			.filter((f) => f.lat && f.lon)
+			.map((f) => ({
+				type: 'Feature',
+				geometry: { type: 'Point', coordinates: [Number(f.lon), Number(f.lat)] },
+				properties: {
+					name: f.name,
+					adresse: `${f.strasse} ${f.hausnummer}`.trim(),
+					kategorie: f.kategorie,
+					prioritaet: f.prioritaet,
+					bezirk: f.bezirk,
+					gespendet_zuletzt: f.gespendet_zuletzt
+				}
+			}))
+	};
+}
+
+/** Kennzahlen eines Laufs für die Startseite des Workers (lauf.json). */
+export interface Lauf {
+	titel: string;
+	jahr: number;
+	erstellt: string;
+	firmen: number;
+	neu: number;
+	weggefallen: number;
+	mit_email: number;
+	mit_kontaktperson: number;
+	prioritaet_a: number;
+	bezirke: Record<string, number>;
+	ortskundig: string;
 }
 
 const BREITEN: Partial<Record<Feld, number>> = {

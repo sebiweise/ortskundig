@@ -98,6 +98,10 @@ runs:
         hochladen "$xlsx" "${PFAD}/${jahr}/${name}" "$typ"
         hochladen "$xlsx" "${PFAD}/aktuell.xlsx" "$typ"
         hochladen "$ordner/bericht.md" "${PFAD}/${jahr}/bericht.md" "text/markdown; charset=utf-8"
+        # Ab ortskundig 1.3: Serienbrief, Karte und Kennzahlen für die Startseite des Workers.
+        [ -f "$ordner/serienbrief.csv" ] && hochladen "$ordner/serienbrief.csv" "${PFAD}/${jahr}/serienbrief.csv" "text/csv; charset=utf-8"
+        [ -f "$ordner/karte.geojson" ] && hochladen "$ordner/karte.geojson" "${PFAD}/${jahr}/karte.geojson" "application/geo+json"
+        [ -f "$ordner/lauf.json" ] && hochladen "$ordner/lauf.json" "${PFAD}/${jahr}/lauf.json" "application/json"
         echo "Hochgeladen nach s3://${BUCKET}/${PFAD}/"
 
         [ -n "$URL" ] || { echo "Keine url gesetzt – ohne Links fertig."; exit 0; }

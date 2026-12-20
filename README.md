@@ -12,16 +12,29 @@ als Pull Request mit Bericht („12 neu, 5 weggefallen“) und Excel-Datei.
 
 Pro Jahr ein Ordner `data/<jahr>/`:
 
-| Datei                        | Inhalt                                                                   |
-| ---------------------------- | ------------------------------------------------------------------------ |
-| `<titel> <jahr>.xlsx`        | Excel mit den Blättern **Alle**, **Neu**, **Weggefallen** (zum Arbeiten) |
-| `firmen.csv`                 | Alle Firmen (Semikolon), Grundlage für den Vorjahresvergleich            |
-| `neu.csv`, `weggefallen.csv` | Unterschiede zum Vorjahr                                                 |
-| `bericht.md`                 | Zusammenfassung, steht auch im Pull Request                              |
+| Datei                        | Inhalt                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------- |
+| `<titel> <jahr>.xlsx`        | Excel mit den Blättern **Alle**, **Neu**, **Weggefallen** und je Sammelbezirk |
+| `firmen.csv`                 | Alle Firmen (Semikolon), Grundlage für den Vorjahresvergleich                 |
+| `neu.csv`, `weggefallen.csv` | Unterschiede zum Vorjahr                                                      |
+| `serienbrief.csv`            | Empfänger für den Seriendruck in Word (siehe unten)                           |
+| `karte.geojson`              | Punkte für die Karte im Worker – ohne Kontaktdaten                            |
+| `lauf.json`                  | Kennzahlen des Laufs für die Startseite des Workers                           |
+| `bericht.md`                 | Zusammenfassung, steht auch im Pull Request                                   |
 
-Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktperson`,
-`anrede_name` („Sehr geehrte/r …“), `kontakt_quelle`, `email`, `telefon`, `website`,
-`impressum_status`, `notiz`, `osm_link`.
+Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `bezirk`, `kontaktperson`,
+`anrede_name`, `kontakt_quelle`, `email`, `telefon` (einheitlich als `+49 2173 123456`),
+`website`, `impressum_status`, `notiz`, `gespendet_zuletzt`, `osm_link`.
+
+### Serienbrief
+
+`serienbrief.csv` enthält alle Firmen mit Postadresse und die Felder `firma`, `zu_haenden`,
+`strasse`, `plz_ort`, `anrede`, `dank`, `email`, `bezirk`, `prioritaet`. In Word: **Sendungen →
+Empfänger auswählen → Vorhandene Liste verwenden**, Datei wählen, Felder einfügen. Die Anrede ist
+neutral („Guten Tag Anna Muster,“ bzw. „Sehr geehrte Damen und Herren,“), weil sich das Geschlecht
+nicht sicher aus einem Namen ablesen lässt; eine eigene Anrede kommt über die Spalte
+`briefanrede` in `ergaenzungen.csv`. `dank` enthält bei Spendern der letzten zwei Jahre einen
+Dankessatz – im Brief einfach als Feld an passender Stelle einfügen.
 
 ## Einrichten
 
@@ -162,7 +175,8 @@ Liegt keine eigene Domain bei Cloudflare, liefert ein kleiner **Worker** die Lis
 aus – unter einer kostenlosen Adresse wie `https://<name>.<konto>.workers.dev`, ebenfalls nur mit
 Login per E-Mail-Code. Der Worker prüft das Login-Token von Cloudflare Access selbst (Signatur,
 Anwendung, Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine
-Übersicht aller Dateien.
+Startseite mit einer Karte je Jahr: Erstellungsdatum, Kennzahlen, Excel, Serienbrief, Bericht und
+eine **Karte** der Firmen (OpenStreetMap, Farbe nach Priorität; ohne Kontaktdaten).
 
 ### Einmal einrichten
 
@@ -204,6 +218,14 @@ jobs:
 ```
 
 Hochladen und Links funktionieren dann wie oben unter „Liste teilen“, mit `url: ${{ vars.LISTEN_URL }}`.
+
+### Aufbewahrung
+
+Alte Jahreslisten enthalten Kontaktpersonen. Im Bucket lassen sie sich automatisch löschen:
+**R2 → Bucket → Settings → Object lifecycle rules → Add rule**, z. B. „Löschen nach 1095 Tagen“
+(drei Jahre) für den Präfix eures Repo-Namens. `aktuell.xlsx` wird jedes Jahr neu hochgeladen und
+bleibt deshalb. Im Repo bleibt die Historie in `data/` erhalten; wer dort alte Jahre löschen
+möchte, entfernt den Ordner per Pull Request (der Vorjahresvergleich braucht nur das letzte Jahr).
 
 ## Gebiet
 

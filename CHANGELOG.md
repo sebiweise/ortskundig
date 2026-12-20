@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.7.1 – 2026-12-20
+
 - **Bericht:** Hat die Bezirkskarte Flächen, meldet der Bericht keine „Straßen ohne Bezirk“ mehr – die Flächen stecken das Gebiet ab, was außerhalb liegt, gehört nicht dazu.
 
 ## v1.7.0 – 2026-12-20

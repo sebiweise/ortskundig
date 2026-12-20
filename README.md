@@ -65,7 +65,7 @@ Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktpers
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.1.0
+         - uses: sebiweise/ortskundig@v1.2.0
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
@@ -135,7 +135,7 @@ jobs:
     if: vars.R2_BUCKET != ''
     steps:
       - uses: actions/checkout@v7
-      - uses: sebiweise/ortskundig/hochladen@v1.1.0
+      - uses: sebiweise/ortskundig/hochladen@v1.2.0
         with:
           konto-id: ${{ vars.R2_KONTO_ID }}
           zugriffsschluessel-id: ${{ secrets.R2_ZUGRIFFSSCHLUESSEL_ID }}
@@ -155,6 +155,55 @@ jobs:
 | `endpunkt`               | R2        | anderer S3-kompatibler Speicher                           |
 
 Outputs: `link` (aktuelle Liste), `link-jahr`.
+
+## Liste teilen ohne eigene Domain (Worker auf workers.dev)
+
+Liegt keine eigene Domain bei Cloudflare, liefert ein kleiner **Worker** die Listen aus dem Bucket
+aus – unter einer kostenlosen Adresse wie `https://<name>.<konto>.workers.dev`, ebenfalls nur mit
+Login per E-Mail-Code. Der Worker prüft das Login-Token von Cloudflare Access selbst (Signatur,
+Anwendung, Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine
+Übersicht aller Dateien.
+
+### Einmal einrichten
+
+1. **R2 → Bucket anlegen** (Location „Western Europe“), Public Development URL (r2.dev) bleibt **aus**.
+2. **R2 → Manage API tokens**: Token „Object Read & Write“ nur für diesen Bucket (für den Upload).
+3. **My Profile → API Tokens → Create Token → „Edit Cloudflare Workers“** (für das Deployment).
+4. Im Repo unter **Settings → Secrets and variables → Actions**:
+   - Secrets: `CLOUDFLARE_API_TOKEN`, `R2_ZUGRIFFSSCHLUESSEL_ID`, `R2_GEHEIMER_ZUGRIFFSSCHLUESSEL`
+   - Variablen: `R2_KONTO_ID`, `R2_BUCKET`
+5. Workflow **„Worker einrichten“** (unten) starten. Die Adresse steht in der Zusammenfassung des Laufs.
+6. **Workers & Pages → Worker → Settings → Domains & Routes → workers.dev → „Enable Cloudflare Access“**,
+   dann „Manage Cloudflare Access“: E-Mail-Adressen eintragen, Login „One-time PIN“.
+   Notieren: **Application Audience (AUD) Tag** der Anwendung und die **Team-Domain**
+   (Zero Trust → Settings, z. B. `meinverein.cloudflareaccess.com`).
+7. Variablen `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN` und `LISTEN_URL` (die Worker-Adresse) setzen und
+   „Worker einrichten“ noch einmal starten.
+
+### Workflow
+
+`.github/workflows/worker.yml`:
+
+```yaml
+name: Worker einrichten
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: sebiweise/ortskundig/worker@v1.2.0
+        with:
+          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          konto-id: ${{ vars.R2_KONTO_ID }}
+          bucket: ${{ vars.R2_BUCKET }}
+          access-team-domain: ${{ vars.ACCESS_TEAM_DOMAIN }}
+          access-aud: ${{ vars.ACCESS_AUD }}
+```
+
+Hochladen und Links funktionieren dann wie oben unter „Liste teilen“, mit `url: ${{ vars.LISTEN_URL }}`.
 
 ## Gebiet
 

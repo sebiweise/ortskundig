@@ -1,0 +1,93 @@
+name: ortskundig – Worker einrichten
+description: 'Deployt den ortskundig-Worker: liefert die Listen aus dem R2-Bucket unter einer workers.dev-Adresse aus, nur mit Cloudflare-Access-Login.'
+author: sebiweise
+branding:
+  icon: lock
+  color: red
+
+inputs:
+  api-token:
+    description: 'Cloudflare-API-Token mit „Workers Scripts: Edit“ (als Secret übergeben).'
+    required: true
+  konto-id:
+    description: Cloudflare-Konto-ID.
+    required: true
+  bucket:
+    description: Name des R2-Buckets mit den Listen.
+    required: true
+  name:
+    description: 'Name des Workers, Teil der Adresse: https://<name>.<konto>.workers.dev'
+    default: ${{ github.event.repository.name }}-listen
+  access-team-domain:
+    description: 'Team-Domain von Cloudflare Access, z. B. meinverein.cloudflareaccess.com. Leer = Worker liefert noch nichts aus.'
+    default: ''
+  access-aud:
+    description: 'Application Audience (AUD) Tag der Access-Anwendung. Leer = Worker liefert noch nichts aus.'
+    default: ''
+
+outputs:
+  url:
+    description: Adresse des Workers.
+    value: ${{ steps.deploy.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: ${{ github.action_path }}/../.nvmrc
+
+    - name: Worker deployen
+      id: deploy
+      shell: bash
+      env:
+        CLOUDFLARE_API_TOKEN: ${{ inputs.api-token }}
+        KONTO: ${{ inputs.konto-id }}
+        BUCKET: ${{ inputs.bucket }}
+        NAME: ${{ inputs.name }}
+        TEAM: ${{ inputs.access-team-domain }}
+        AUD: ${{ inputs.access-aud }}
+      run: |
+        set -euo pipefail
+        [[ $KONTO =~ ^[0-9a-f]{32}$ ]] || { echo "::error::konto-id ungültig (32 Zeichen, Cloudflare-Dashboard → rechts „Account ID“)."; exit 1; }
+        [[ $NAME =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { echo "::error::name: nur Kleinbuchstaben, Ziffern und Bindestriche."; exit 1; }
+        [[ -z $TEAM || $TEAM =~ ^[a-z0-9-]+\.cloudflareaccess\.com$ ]] || { echo "::error::access-team-domain sieht aus wie <team>.cloudflareaccess.com"; exit 1; }
+        if [ -z "$TEAM" ] || [ -z "$AUD" ]; then
+          echo "::warning::Access ist noch nicht konfiguriert – der Worker liefert bis dahin nichts aus. Siehe README „Liste teilen ohne eigene Domain“."
+        fi
+        # Vorschau-Adressen aus: Sie hätten sonst eine eigene, von der Access-Anwendung
+        # für workers.dev nicht erfasste Adresse.
+        node -e '
+          const e = process.env;
+          const cfg = {
+            name: e.NAME,
+            main: process.argv[1],
+            account_id: e.KONTO,
+            compatibility_date: "2026-12-01",
+            workers_dev: true,
+            preview_urls: false,
+            r2_buckets: [{ binding: "LISTEN", bucket_name: e.BUCKET }],
+            vars: { ACCESS_TEAM_DOMAIN: e.TEAM, ACCESS_AUD: e.AUD }
+          };
+          require("fs").writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
+        ' "$GITHUB_ACTION_PATH/index.ts" "$RUNNER_TEMP/wrangler.json"
+        npx -y wrangler@4.176.0 deploy --config "$RUNNER_TEMP/wrangler.json" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+        url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n1)
+        [ -n "$url" ] || { echo "::error::Adresse des Workers nicht gefunden – ist workers.dev für das Konto eingerichtet?"; exit 1; }
+        echo "url=$url" >> "$GITHUB_OUTPUT"
+
+        # Ohne Login darf nichts ausgeliefert werden (302 Access-Login, 403 Worker, 503 nicht eingerichtet).
+        sleep 5
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-redirs 0 --max-time 30 "$url/" || echo 000)
+        echo "Ohne Login: HTTP $code"
+        if [ "$code" = "200" ]; then
+          echo "::error::$url liefert ohne Login Inhalte aus. Das darf nicht sein – bitte melden: https://github.com/sebiweise/ortskundig/issues"
+          exit 1
+        fi
+        {
+          echo "### Worker eingerichtet"
+          echo
+          echo "- Adresse: $url"
+          echo "- Ohne Login: HTTP $code"
+          [ -n "$TEAM" ] && [ -n "$AUD" ] && echo "- Access: $TEAM" || echo "- Access: **noch nicht konfiguriert** (liefert nichts aus)"
+        } >> "$GITHUB_STEP_SUMMARY"

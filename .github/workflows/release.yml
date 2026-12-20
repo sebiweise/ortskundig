@@ -1,0 +1,42 @@
+name: Release
+
+# Legt nach jedem Merge auf master Tag und GitHub-Release für die Version aus package.json an,
+# falls es sie noch nicht gibt. Die Notizen kommen aus CHANGELOG.md.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Release anlegen, falls neu
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag gibt es schon."
+            exit 0
+          fi
+          node scripts/release.ts notizen "$version" > "$RUNNER_TEMP/notizen.md"
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file "$RUNNER_TEMP/notizen.md"

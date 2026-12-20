@@ -41,7 +41,10 @@ interface Jwk extends JsonWebKey {
 }
 
 const SCHLUESSEL_TTL_MS = 60 * 60 * 1000;
-let schluesselCache: { team: string; keys: Jwk[]; bis: number } | undefined;
+/** Mindestabstand für erzwungenes Nachladen (unbekannte kid), damit Tokens mit erfundener
+ * kid den Schlüsseldienst nicht bei jeder Anfrage treffen. */
+const NACHLADEN_SPERRE_MS = 60 * 1000;
+let schluesselCache: { team: string; keys: Jwk[]; bis: number; geladen: number } | undefined;
 
 function base64url(text: string): Uint8Array<ArrayBuffer> {
 	const b64 = text
@@ -61,12 +64,14 @@ async function schluessel(
 	jetzt: number,
 	neu = false
 ): Promise<Jwk[]> {
-	if (!neu && schluesselCache?.team === team && schluesselCache.bis > jetzt)
-		return schluesselCache.keys;
+	const cache = schluesselCache?.team === team ? schluesselCache : undefined;
+	if (cache && cache.bis > jetzt && (!neu || jetzt - cache.geladen < NACHLADEN_SPERRE_MS)) {
+		return cache.keys;
+	}
 	const res = await holen(`https://${team}/cdn-cgi/access/certs`);
 	if (!res.ok) throw new Error(`Access-Schlüssel nicht abrufbar (HTTP ${res.status})`);
 	const { keys } = (await res.json()) as { keys: Jwk[] };
-	schluesselCache = { team, keys, bis: jetzt + SCHLUESSEL_TTL_MS };
+	schluesselCache = { team, keys, bis: jetzt + SCHLUESSEL_TTL_MS, geladen: jetzt };
 	return keys;
 }
 
@@ -178,12 +183,21 @@ export default {
 			);
 		}
 		const token = request.headers.get('Cf-Access-Jwt-Assertion');
-		const email = token
-			? await pruefeToken(token, env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD)
-			: undefined;
+		let email: string | undefined;
+		try {
+			email = token ? await pruefeToken(token, env.ACCESS_TEAM_DOMAIN, env.ACCESS_AUD) : undefined;
+		} catch {
+			// Schlüsseldienst von Access nicht erreichbar: lieber nichts ausliefern.
+			return antwort(503, 'Login kann gerade nicht geprüft werden. Bitte später erneut versuchen.');
+		}
 		if (email === undefined) return antwort(403, 'Kein gültiger Login.');
 
-		const pfad = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '');
+		let pfad: string;
+		try {
+			pfad = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '');
+		} catch {
+			return antwort(400, 'Ungültige Adresse.');
+		}
 		if (pfad === '' || pfad.endsWith('/')) return uebersicht(env, pfad, email);
 
 		const objekt = await env.LISTEN.get(pfad);

@@ -34,6 +34,7 @@ src/agent.ts         User-Agent (Projekt-URL + kontakt aus der Config)
 src/config.ts        Config laden und prüfen – muss zu ortskundig.schema.json passen (Test prüft das)
 src/ausgabe.ts       CSV (BOM, Semikolon, Formelschutz), Excel, Vorjahresvergleich
 src/typen.ts         Spalten (FELDER) und Typen
+scripts/release.ts   Version anheben, CHANGELOG fortschreiben, Release-Notizen
 beispiel/            Beispiel-Config (Bremerhaven) für den E2E-Workflow
 ```
 
@@ -45,5 +46,5 @@ beispiel/            Beispiel-Config (Bremerhaven) für den E2E-Workflow
 - Server schonen: Geofabrik vor Overpass; Overpass eine Abfrage pro Lauf; Websites mit robots.txt, höchstens 8 parallel, Timeout 15 s, Budget 12 min. Unvollständige Overpass-Antworten (`remark`) nie als Liste durchgehen lassen.
 - Nur öffentliche Firmenangaben verarbeiten (OSM, Impressum). Keine weiteren Quellen für Personen.
 - Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen. Der Worker bleibt fail-closed: ohne gültiges Access-Token kein Inhalt, ohne Konfiguration 503; JWT-Prüfung nie lockern, Vorschau-Adressen bleiben aus.
-- Releases als SemVer-Tags (`v1.0.1` …) und `VERSION` in `src/agent.ts` sowie `package.json` mitziehen; Nutzer binden Tags ein und bekommen Dependabot-PRs.
+- Releases als SemVer-Tags (`v1.0.1` …); Nutzer binden Tags ein und bekommen Dependabot-PRs. Jede nutzerrelevante Änderung bekommt einen Eintrag unter „Unveröffentlicht“ in `CHANGELOG.md`. Version nur über den Workflow „Release vorbereiten“ anheben (package.json, CHANGELOG, README); „Release“ legt nach dem Merge Tag und Release an. `VERSION` in `src/agent.ts` liest package.json.
 - Commits nach Conventional Commits; `master` ändert sich nur per Pull Request (Squash).

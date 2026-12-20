@@ -1,0 +1,52 @@
+name: Release vorbereiten
+
+# Hebt die Version an, schreibt CHANGELOG.md und README fort und öffnet dafür einen Pull Request.
+# Nach dem Merge legt der Workflow „Release“ Tag und GitHub-Release an.
+# Voraussetzung: Einstellungen → Actions → „Allow GitHub Actions to create and approve pull requests“.
+
+on:
+  workflow_dispatch:
+    inputs:
+      art:
+        description: 'Art der Änderung (patch = Fehlerbehebung, minor = neue Funktion, major = Breaking Change)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  vorbereiten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Version anheben
+        id: version
+        env:
+          ART: ${{ inputs.art }}
+        run: echo "version=$(node scripts/release.ts vorbereiten "$ART")" >> "$GITHUB_OUTPUT"
+
+      - name: Pull Request öffnen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          zweig="release/v$VERSION"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$zweig"
+          git commit -am "chore(release): v$VERSION"
+          git push -u origin "$zweig"
+          node scripts/release.ts notizen "$VERSION" > "$RUNNER_TEMP/notizen.md"
+          gh pr create --base master --head "$zweig" --title "chore(release): v$VERSION" --body-file "$RUNNER_TEMP/notizen.md"
+          # PRs aus GITHUB_TOKEN starten keine Workflows – Prüfungen von Hand anstoßen.
+          for wf in ci.yml e2e.yml security.yml; do gh workflow run "$wf" --ref "$zweig"; done

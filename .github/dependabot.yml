@@ -62,7 +62,11 @@ updates:
         patterns: ['*']
 
   - package-ecosystem: github-actions
-    directory: /
+    # Auch die Unter-Actions hochladen/ und worker/ nutzen Actions (setup-node).
+    directories:
+      - /
+      - /hochladen
+      - /worker
     schedule:
       interval: weekly
       day: monday

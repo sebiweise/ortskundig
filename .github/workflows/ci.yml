@@ -47,5 +47,5 @@ jobs:
         run: |
           printf '{"name":"probe","main":"%s","compatibility_date":"2026-12-01","preview_urls":false,"r2_buckets":[{"binding":"LISTEN","bucket_name":"probe"}]}' \
             "$GITHUB_WORKSPACE/worker/index.ts" > "$RUNNER_TEMP/wrangler.json"
-          npx -y wrangler@4.176.0 deploy --dry-run --config "$RUNNER_TEMP/wrangler.json" --outdir "$RUNNER_TEMP/worker-build"
+          pnpm exec wrangler deploy --dry-run --config "$RUNNER_TEMP/wrangler.json" --outdir "$RUNNER_TEMP/worker-build"
           ls -la "$RUNNER_TEMP/worker-build"

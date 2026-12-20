@@ -1,3 +1,9 @@
 # Keep the pnpm pin from "packageManager" out of pnpm-lock.yaml: with it, pnpm 12
 # writes the lockfile as two YAML documents, which some YAML tooling cannot parse.
 pmOnFail: ignore
+
+# Install-Skripte nur für Pakete, die sie für wrangler brauchen (Bundler und Laufzeit).
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false

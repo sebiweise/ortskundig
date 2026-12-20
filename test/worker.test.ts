@@ -96,11 +96,18 @@ describe('pruefeToken', () => {
 		expect(await pruefe('a.b.c')).toBeUndefined();
 	});
 
-	it('lädt die Schlüssel bei unbekannter kid einmal neu und cacht sie sonst', async () => {
-		await pruefe(await token(gueltig()));
-		await pruefe(await token(gueltig()));
+	it('cacht die Schlüssel und lädt bei unbekannter kid höchstens einmal pro Minute nach', async () => {
+		const zeit = Date.now();
+		const pruefeUm = async (t: string, ms: number) =>
+			pruefeToken(t, TEAM, AUD, certs as unknown as typeof fetch, zeit + ms);
+		await pruefeUm(await token(gueltig()), 0);
+		await pruefeUm(await token(gueltig()), 1000);
 		expect(certs).toHaveBeenCalledTimes(1);
-		expect(await pruefe(await token(gueltig(), { kid: 'unbekannt' }))).toBeUndefined();
+		// Direkt nach dem Laden: keine erneute Anfrage, auch nicht für eine unbekannte kid.
+		expect(await pruefeUm(await token(gueltig(), { kid: 'unbekannt' }), 2000)).toBeUndefined();
+		expect(certs).toHaveBeenCalledTimes(1);
+		// Nach über einer Minute darf eine unbekannte kid (rotierter Schlüssel) nachladen.
+		expect(await pruefeUm(await token(gueltig(), { kid: 'unbekannt' }), 61_000)).toBeUndefined();
 		expect(certs).toHaveBeenCalledTimes(2);
 	});
 });
@@ -175,6 +182,25 @@ describe('Worker', () => {
 		expect(html).toContain('href="/haussammlung/2026/Firmenliste%202026.xlsx"');
 		expect(html).toContain('kassierer@verein.de');
 		expect((await worker.fetch(anfrage('/gibt/es/nicht.xlsx', t), env)).status).toBe(404);
+	});
+
+	it('antwortet auf kaputte Adressen mit 400 statt abzustürzen', async () => {
+		expect((await worker.fetch(anfrage('/%E0%A4%A', await token(gueltig())), env)).status).toBe(
+			400
+		);
+	});
+
+	it('liefert nichts aus, wenn die Access-Schlüssel nicht abrufbar sind', async () => {
+		leereSchluesselCache();
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('down', { status: 502 }))
+		);
+		const res = await worker.fetch(
+			anfrage('/haussammlung/aktuell.xlsx', await token(gueltig())),
+			env
+		);
+		expect(res.status).toBe(503);
 	});
 
 	it('erlaubt nur Lesen', async () => {

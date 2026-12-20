@@ -34,7 +34,7 @@ inputs:
     description: "'true' = abbrechen, wenn die Liste unter `url` ohne Login abrufbar ist."
     default: 'true'
   pr-kommentar:
-    description: "'true' = Links als Kommentar in den gemergten Pull Request schreiben."
+    description: "'true' = nach einem Merge die Links als Kommentar in den gemergten Pull Request schreiben (nicht bei Start von Hand)."
     default: 'true'
   endpunkt:
     description: Eigener S3-Endpunkt statt R2 (z. B. für Tests).
@@ -128,7 +128,9 @@ runs:
           echo "- Liste $jahr: $link_jahr"
         } >> "$GITHUB_STEP_SUMMARY"
 
-        if [ "$KOMMENTAR" = "true" ]; then
+        # Nur nach einem Merge (push) kommentieren. Bei einem Start von Hand gehört der letzte
+        # Commit oft zu einem ganz anderen PR; die Links stehen dann nur in der Zusammenfassung.
+        if [ "$KOMMENTAR" = "true" ] && [ "$GITHUB_EVENT_NAME" = "push" ]; then
           pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
           if [ -n "$pr" ]; then
             gh pr comment "$pr" -R "$GITHUB_REPOSITORY" --body "📎 **Liste $jahr zum Teilen** (Login mit freigegebener E-Mail-Adresse):

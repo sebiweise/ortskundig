@@ -1,10 +1,18 @@
+import { readFileSync } from 'node:fs';
+
 /**
  * User-Agent für alle Abrufe. Server-Betreiber (Overpass, Geofabrik, Websites) sollen sehen,
  * welches Tool anfragt und wen sie bei Problemen erreichen: `kontakt` aus der Config,
  * z. B. „Förderverein XY, verein@example.org“.
  */
 export const PROJEKT_URL = 'https://github.com/sebiweise/ortskundig';
-export const VERSION = '1.2.0';
+
+/** Version aus package.json – einzige Stelle, an der sie gepflegt wird. */
+export const VERSION = (
+	JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+		version: string;
+	}
+).version;
 
 let kontakt = '';
 

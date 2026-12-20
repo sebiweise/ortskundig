@@ -71,7 +71,9 @@ runs:
           };
           require("fs").writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
         ' "$GITHUB_ACTION_PATH/index.ts" "$RUNNER_TEMP/wrangler.json"
-        npx -y wrangler@4.176.0 deploy --config "$RUNNER_TEMP/wrangler.json" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+        # wrangler-Version aus package.json (devDependency, von Dependabot aktuell gehalten).
+        wrangler_version=$(node -p "require('$GITHUB_ACTION_PATH/../package.json').devDependencies.wrangler")
+        npx -y "wrangler@${wrangler_version}" deploy --config "$RUNNER_TEMP/wrangler.json" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
         url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n1)
         [ -n "$url" ] || { echo "::error::Adresse des Workers nicht gefunden – ist workers.dev für das Konto eingerichtet?"; exit 1; }
         echo "url=$url" >> "$GITHUB_OUTPUT"

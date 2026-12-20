@@ -3,10 +3,13 @@ import {
 	bezirkeDerKarte,
 	blattName,
 	leseBezirksKarte,
+	linienLage,
 	nachLaufweg,
 	normalisiereStrasse,
 	ordneBezirke,
-	pruefeBezirke
+	pruefeBezirke,
+	type Punkt,
+	unbekannteStrassen
 } from '../src/bezirke.ts';
 import { pruefeConfig } from '../src/config.ts';
 import { type Firma, leereFirma } from '../src/typen.ts';
@@ -188,5 +191,71 @@ describe('Bezirkskarte', () => {
 		).toThrow(/bezirk/);
 		expect(bezirkeDerKarte(karte)).toEqual(['Feld', 'Nord', 'Süd']);
 		expect(() => pruefeConfig({ stadt: 'X', bezirke_abstand: 1000 })).toThrow(/bezirke_abstand/);
+	});
+});
+
+describe('Prüfung der Bezirkskarte gegen OSM', () => {
+	// Hauptstraße läuft west-östlich, Bahnhofstraße nord-südlich (je etwa 700 m).
+	const haupt: Punkt[] = [
+		[6.95, 51.13],
+		[6.96, 51.13]
+	];
+	const bahnhof: Punkt[] = [
+		[6.97, 51.12],
+		[6.97, 51.13]
+	];
+	const strassen = new Map([
+		[normalisiereStrasse('Hauptstraße'), [haupt]],
+		[normalisiereStrasse('Bahnhofstraße'), [bahnhof]]
+	]);
+	const bezirke = { Nord: ['Hauptstraße'], Ost: ['Bahnhofstraße 1-99'] };
+	const karteMit = (versatz: number) =>
+		leseBezirksKarte({
+			type: 'FeatureCollection',
+			features: [
+				{
+					type: 'Feature',
+					properties: { bezirk: 'Nord' },
+					geometry: { type: 'LineString', coordinates: haupt.map(([x, y]) => [x, y + versatz]) }
+				},
+				{
+					type: 'Feature',
+					properties: { bezirk: 'Ost' },
+					geometry: { type: 'LineString', coordinates: bahnhof.map(([x, y]) => [x + versatz, y]) }
+				}
+			]
+		});
+
+	it('misst, wie weit die Linien neben den Straßen ihrer Liste liegen', () => {
+		expect(linienLage(karteMit(0), bezirke, strassen)?.median).toBeLessThan(1);
+		// 0,0004° ≈ 44 m nach Norden bzw. 28 m nach Osten
+		const lage = linienLage(karteMit(0.0004), bezirke, strassen);
+		expect(lage?.median).toBeGreaterThan(25);
+		expect(lage?.bezirke.map((b) => b.bezirk)).toEqual(['Nord', 'Ost']);
+		expect(lage?.bezirke[0].median).toBeCloseTo(44, 0);
+	});
+
+	it('vergleicht nur mit Straßen, die es gibt', () => {
+		expect(linienLage(karteMit(0), { Nord: ['Gibtsnicht'] }, strassen)).toBeUndefined();
+	});
+
+	it('findet unbekannte Straßennamen und schlägt die gemeinte Schreibweise vor', () => {
+		const namen = ['August-Stader-Straße', 'Margarethenstraße', 'Bonner Straße', 'Hardt'];
+		expect(
+			unbekannteStrassen(
+				{
+					A: ['A.-Stader-Straße', 'Bonner Str. 1-20', 'Hardt'],
+					B: ['Margaretenstraße', 'Margaretenstraße 3-9', 'Ganz Woanders'],
+					C: ['Hardtstraße']
+				},
+				namen
+			)
+		).toEqual([
+			{ strasse: 'A.-Stader-Straße', vorschlag: 'August-Stader-Straße' },
+			{ strasse: 'Margaretenstraße', vorschlag: 'Margarethenstraße' },
+			{ strasse: 'Ganz Woanders', vorschlag: undefined },
+			// zu kurz für einen Teiltreffer: kein Vorschlag „Hardt“
+			{ strasse: 'Hardtstraße', vorschlag: undefined }
+		]);
 	});
 });

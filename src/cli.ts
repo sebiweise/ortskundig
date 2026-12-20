@@ -22,11 +22,15 @@ import { parseArgs } from 'node:util';
 import { VERSION, setzeKontakt } from './agent.ts';
 import {
 	type BezirksKarte,
+	type LinienLage,
+	type OsmStrassen,
 	bezirkeDerKarte,
 	blattName,
 	leseBezirksKarte,
+	linienLage,
 	nachLaufweg,
-	ordneBezirke
+	ordneBezirke,
+	unbekannteStrassen
 } from './bezirke.ts';
 import { type Rueckblick, rueckblick } from './ruecklauf.ts';
 import {
@@ -65,7 +69,12 @@ async function ladeOsm(
 	cfg: Config,
 	verzeichnis: string,
 	quelle: string | undefined
-): Promise<{ elements: OsmElement[]; beschreibung: string }> {
+): Promise<{
+	elements: OsmElement[];
+	beschreibung: string;
+	/** nur mit Geofabrik: benannte Straßen für die Prüfung der Bezirkskarte */
+	strassen?: { linien: OsmStrassen; namen: string[] };
+}> {
 	if (quelle === 'overpass' || (!cfg.geofabrik && quelle !== 'geofabrik'))
 		return ausOverpass(cfg, verzeichnis);
 	if (!cfg.geofabrik) throw new Error('--quelle geofabrik braucht „geofabrik“ in der Config.');
@@ -137,6 +146,13 @@ async function main(): Promise<void> {
 		}
 	}
 	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke, bezirksKarte, cfg.bezirke_abstand);
+	const pruefung: BezirksPruefung = {
+		lage:
+			bezirksKarte && osmDaten.strassen
+				? linienLage(bezirksKarte, cfg.bezirke, osmDaten.strassen.linien)
+				: undefined,
+		unbekannt: osmDaten.strassen ? unbekannteStrassen(cfg.bezirke, osmDaten.strassen.namen) : []
+	};
 	const bezirksNamen = [
 		...Object.keys(cfg.bezirke),
 		...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
@@ -184,7 +200,7 @@ async function main(): Promise<void> {
 		`- Bereinigt: ${osm.statistik.dublettenZusammengefuehrt} Dubletten zusammengeführt, ${osm.statistik.adressenErgaenzt} Adressen und ${osm.statistik.plzErgaenzt} PLZ ergänzt`,
 		'',
 		`Dateien: \`data/${jahr}/\``,
-		...berichtBezirke(firmen, bezirksNamen, ohneBezirkStrassen),
+		...berichtBezirke(firmen, bezirksNamen, ohneBezirkStrassen, pruefung, cfg.bezirke_karte),
 		...berichtRuecklauf(
 			rueckblick(ergaenzungen),
 			data,
@@ -225,8 +241,51 @@ async function main(): Promise<void> {
 	writeFileSync(path.join(ziel, 'bericht.md'), `${bericht}\n`);
 }
 
-function berichtBezirke(firmen: Firma[], namen: string[], offen: string[]): string[] {
+interface BezirksPruefung {
+	lage?: LinienLage;
+	unbekannt: { strasse: string; vorschlag?: string }[];
+}
+
+/** Ab diesem Median-Abstand (m) liegen die Bezirkslinien wohl verschoben oder falsch skaliert. */
+const LINIEN_WARNUNG = 15;
+
+function berichtBezirke(
+	firmen: Firma[],
+	namen: string[],
+	offen: string[],
+	pruefung: BezirksPruefung,
+	kartenDatei = 'bezirke.geojson'
+): string[] {
 	if (!namen.length) return [];
+	const meter = (m: number) => `${Math.round(m)} m`;
+	const lage = pruefung.lage;
+	const daneben = lage ? lage.bezirke.filter((b) => b.median > LINIEN_WARNUNG) : [];
+	const warnungLage =
+		lage && (lage.median > LINIEN_WARNUNG || daneben.length)
+			? [
+					'',
+					'#### ⚠️ Bezirkslinien liegen neben den Straßen',
+					'',
+					`Die Linien in \`${kartenDatei}\` liegen im Median ${meter(lage.median)} neben den OSM-Straßen ihrer Bezirke (am weitesten: ${daneben
+						.slice(0, 8)
+						.map((b) => `${b.bezirk} ${meter(b.median)}`)
+						.join(
+							', '
+						)}). Meist ist die Karte beim Übertragen verschoben oder falsch skaliert worden. Dann ordnet \`bezirke_abstand\` Firmen an geteilten Straßen womöglich falsch zu – bitte die Linien neu an den Straßen ausrichten.`
+				]
+			: [];
+	const warnungNamen = pruefung.unbekannt.length
+		? [
+				'',
+				'#### Straßennamen prüfen',
+				'',
+				'Diese Straßen aus `bezirke` gibt es in OSM im Gebiet nicht. Firmen mit dieser Adresse werden trotzdem zugeordnet, solange ihre Adresse genauso geschrieben ist – oft ist es aber ein Tippfehler oder eine Abkürzung:',
+				'',
+				...pruefung.unbekannt.map(
+					(u) => `- ${u.strasse}${u.vorschlag ? ` – gemeint ist wohl „${u.vorschlag}“` : ''}`
+				)
+			]
+		: [];
 	const zahl = (b: string) => firmen.filter((f) => f.bezirk === b).length;
 	return [
 		'',
@@ -239,7 +298,9 @@ function berichtBezirke(firmen: Firma[], namen: string[], offen: string[]): stri
 					'',
 					`Diese Straßen gehören zu keinem Bezirk (in \`ortskundig.json\` unter \`bezirke\` ergänzen): ${offen.slice(0, 60).join(', ')}${offen.length > 60 ? ' …' : ''}`
 				]
-			: [])
+			: []),
+		...warnungLage,
+		...warnungNamen
 	];
 }
 

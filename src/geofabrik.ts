@@ -17,6 +17,7 @@ import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as WebStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import { userAgent } from './agent.ts';
+import { normalisiereStrasse, type OsmStrassen, type Punkt } from './bezirke.ts';
 import type { Config, OsmElement } from './typen.ts';
 
 export const GEOFABRIK = 'https://download.geofabrik.de';
@@ -187,6 +188,33 @@ export function featureZuElement(f: Feature): OsmElement | undefined {
 		: { type: typ, id, center: { lat: pos[1], lon: pos[0] }, tags };
 }
 
+/**
+ * Benannte Straßen (highway=* mit name) als Linien – für die Prüfung der Bezirkskarte.
+ * „Bonner Straße / Ohligser Straße“ zählt für beide Namen.
+ */
+export function strassenAus(features: Feature[]): { linien: OsmStrassen; namen: string[] } {
+	const linien: OsmStrassen = new Map();
+	const namen = new Set<string>();
+	for (const f of features) {
+		const p = f.properties ?? {};
+		if (!p.highway || typeof p.name !== 'string') continue;
+		const g = f.geometry;
+		const teile =
+			g?.type === 'LineString'
+				? [g.coordinates as Punkt[]]
+				: g?.type === 'MultiLineString'
+					? (g.coordinates as Punkt[][])
+					: [];
+		if (!teile.length) continue;
+		for (const name of p.name.split(/\s+\/\s+/)) {
+			namen.add(name);
+			const n = normalisiereStrasse(name);
+			linien.set(n, [...(linien.get(n) ?? []), ...teile]);
+		}
+	}
+	return { linien, namen: [...namen] };
+}
+
 /** Polygone mehrerer Features zu einem MultiPolygon-Feature (osmium extract nimmt nur eins). */
 function alsMultiPolygon(features: Feature[]): Feature {
 	const polygone = features.flatMap((f) =>
@@ -249,7 +277,11 @@ export async function osmAusGeofabrik(
 	cfg: Config,
 	verzeichnis: string,
 	arbeitsordner: string
-): Promise<{ elements: OsmElement[]; beschreibung: string }> {
+): Promise<{
+	elements: OsmElement[];
+	beschreibung: string;
+	strassen: { linien: OsmStrassen; namen: string[] };
+}> {
 	const datei = (n: string) => path.join(arbeitsordner, n);
 	const auszug = cfg.geofabrik as string;
 	console.log(`Lade Geofabrik-Auszug ${auszug} …`);
@@ -319,7 +351,8 @@ export async function osmAusGeofabrik(
 		datei('objekte.geojsonseq')
 	]);
 
-	const elements = leseGeojsonSeq(readFileSync(datei('objekte.geojsonseq'), 'utf8'))
+	const objekte = leseGeojsonSeq(readFileSync(datei('objekte.geojsonseq'), 'utf8'));
+	const elements = objekte
 		.map(featureZuElement)
 		.filter((e): e is OsmElement => e !== undefined)
 		// „smart“ übernimmt Gebäude und Flächen am Rand vollständig; ihr Mittelpunkt muss im Gebiet liegen.
@@ -328,5 +361,9 @@ export async function osmAusGeofabrik(
 			const lat = e.lat ?? e.center?.lat;
 			return lon !== undefined && lat !== undefined && imGebiet([lon, lat], gebiet.geometry);
 		});
-	return { elements, beschreibung: `${beschreibung} (Geofabrik ${auszug})` };
+	return {
+		elements,
+		beschreibung: `${beschreibung} (Geofabrik ${auszug})`,
+		strassen: strassenAus(objekte)
+	};
 }

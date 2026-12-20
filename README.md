@@ -349,6 +349,15 @@ wenn sie höchstens `bezirke_abstand` Meter (Standard 60) von dessen Linie entfe
 darf mit Karte in mehreren Bezirken stehen. Ohne Straßenliste entscheidet allein die Karte. **Flächen** gelten unabhängig von der Straßenliste: Alles, was darin liegt, gehört zum Bezirk – praktisch für Gewerbegebiete. Liegt eine Firma zugleich an einer passenden Linie, zählt die Linie. Firmen
 an Straßen, die nahe einer Bezirkslinie liegen, aber in keiner Liste stehen, nennt der Bericht.
 
+Der Bericht prüft die Bezirke außerdem gegen die Straßen aus OpenStreetMap (nur mit Geofabrik als
+Quelle):
+
+- **Lage der Linien:** Liegen die Linien im Schnitt mehr als 15 m neben den Straßen ihrer Liste,
+  warnt er und nennt die betroffenen Bezirke. Das passiert vor allem, wenn eine Karte aus einer
+  PDF oder einem Bild übertragen wurde und dabei verschoben oder falsch skaliert ist.
+- **Straßennamen:** Namen aus `bezirke`, die es im Gebiet nicht gibt, listet er mit der
+  wahrscheinlich gemeinten Schreibweise auf, z. B. „A.-Stader-Straße“ → „August-Stader-Straße“.
+
 ## Datenqualität
 
 - Dieselbe Firma als Gebäude und Punkt (≤ 50 m, gleicher Name) wird zusammengeführt.

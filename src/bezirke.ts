@@ -70,7 +70,7 @@ export function pruefeBezirke(bezirke: Bezirke, mitKarte = false): string[] {
 const nummer = (hausnummer: string) => Number(/\d+/.exec(hausnummer)?.[0] ?? NaN);
 
 /** Punkt als [lon, lat]. */
-type Punkt = [number, number];
+export type Punkt = [number, number];
 
 /**
  * Bezirkskarte: je Bezirk Linien (Straßenzüge) und Flächen aus einer GeoJSON-Datei, z. B. mit
@@ -229,6 +229,121 @@ export function ordneBezirke(
 	}
 	const deutsch = new Intl.Collator('de');
 	return [...offen.values()].sort(deutsch.compare);
+}
+
+/** OSM-Straßen im Gebiet: normalisierter Name → Linien. */
+export type OsmStrassen = Map<string, Punkt[][]>;
+
+export interface LinienLage {
+	/** Median des Abstands der Bezirkslinien zu den OSM-Straßen ihrer Liste, in Metern */
+	median: number;
+	/** je Bezirk, absteigend nach Abstand */
+	bezirke: { bezirk: string; median: number }[];
+}
+
+const medianVon = (werte: number[]) => {
+	const s = [...werte].sort((a, b) => a - b);
+	return s[Math.floor(s.length / 2)];
+};
+
+/**
+ * Wie gut passen die Linien der Bezirkskarte zu den Straßen, die sie darstellen sollen? Entlang
+ * jeder Linie wird alle 15 m der Abstand zur nächsten OSM-Straße aus der Liste des Bezirks
+ * gemessen. Liegen die Linien systematisch daneben (verschobene oder falsch skalierte Karte),
+ * ordnet „bezirke_abstand“ Firmen falsch zu. undefined, wenn nichts zu vergleichen ist.
+ */
+export function linienLage(
+	karte: BezirksKarte,
+	bezirke: Bezirke,
+	strassen: OsmStrassen
+): LinienLage | undefined {
+	const regeln = regelnAus(bezirke);
+	const alle: number[] = [];
+	const proBezirk: LinienLage['bezirke'] = [];
+	for (const [bezirk, linien] of karte.linien) {
+		const ziel = [
+			...new Set(regeln.filter((r) => r.bezirk === bezirk).map((r) => r.strasse))
+		].flatMap((n) => strassen.get(n) ?? []);
+		if (!ziel.length) continue;
+		const d: number[] = [];
+		for (const linie of linien) {
+			for (let i = 0; i + 1 < linie.length; i++) {
+				const [a, b] = [linie[i], linie[i + 1]];
+				const kx = 111_320 * Math.cos((a[1] * Math.PI) / 180);
+				const laenge = Math.hypot((b[0] - a[0]) * kx, (b[1] - a[1]) * 110_540);
+				const n = Math.max(1, Math.ceil(laenge / 15));
+				for (let k = 0; k < n; k++) {
+					const p: Punkt = [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n];
+					d.push(abstand(p, ziel));
+				}
+			}
+		}
+		if (d.length < 10) continue;
+		alle.push(...d);
+		proBezirk.push({ bezirk, median: medianVon(d) });
+	}
+	if (!alle.length) return undefined;
+	return { median: medianVon(alle), bezirke: proBezirk.sort((a, b) => b.median - a.median) };
+}
+
+function editierabstand(a: string, b: string): number {
+	let vorher = Array.from({ length: b.length + 1 }, (_, j) => j);
+	for (let i = 1; i <= a.length; i++) {
+		const zeile = [i];
+		for (let j = 1; j <= b.length; j++) {
+			zeile[j] = Math.min(
+				vorher[j] + 1,
+				zeile[j - 1] + 1,
+				vorher[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+			);
+		}
+		vorher = zeile;
+	}
+	return vorher[b.length];
+}
+
+/**
+ * Straßen aus „bezirke“, die es in OSM im Gebiet nicht gibt – mit der wahrscheinlich gemeinten
+ * Schreibweise („A.-Stader-Straße“ → „August-Stader-Straße“, „Margaretenstraße“ →
+ * „Margarethenstraße“). namen: OSM-Straßennamen, wie sie in OSM stehen.
+ */
+export function unbekannteStrassen(
+	bezirke: Bezirke,
+	namen: string[]
+): { strasse: string; vorschlag?: string }[] {
+	const bekannt = new Map(namen.map((n) => [normalisiereStrasse(n), n]));
+	const aus: { strasse: string; vorschlag?: string }[] = [];
+	const gesehen = new Set<string>();
+	for (const eintraege of Object.values(bezirke)) {
+		for (const eintrag of eintraege) {
+			const name = (EINTRAG.exec(eintrag.trim())?.[1] ?? eintrag).trim();
+			const n = normalisiereStrasse(name);
+			if (!n || bekannt.has(n) || gesehen.has(n)) continue;
+			gesehen.add(n);
+			// Abkürzungen wie „A.-Stader-Straße“: „A.“ steht für ein Wort, das mit A beginnt.
+			const teile = name
+				.split(/[-\s]+/)
+				.map((teil) =>
+					/^\p{L}\.$/u.test(teil)
+						? normalisiereStrasse(teil.slice(0, 1)) + '[a-zäöü]*'
+						: normalisiereStrasse(teil)
+				);
+			const muster = new RegExp('^' + teile.join('') + '$');
+			const kandidaten = [...bekannt]
+				.map(([norm, original]) => ({
+					original,
+					wert:
+						muster.test(norm) ||
+						(Math.min(n.length, norm.length) >= 8 && (norm.includes(n) || n.includes(norm)))
+							? 0
+							: editierabstand(n, norm)
+				}))
+				.filter((k) => k.wert <= 2)
+				.sort((a, b) => a.wert - b.wert);
+			aus.push({ strasse: name, vorschlag: kandidaten[0]?.original });
+		}
+	}
+	return aus;
 }
 
 /** Excel-Blattnamen: höchstens 31 Zeichen, ohne : \ / ? * [ ], eindeutig. */

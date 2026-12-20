@@ -178,6 +178,8 @@ Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine
 einer Karte je Jahr: Erstellungsdatum, Kennzahlen, Excel, Serienbrief, Bericht und eine **Karte**
 der Firmen (OpenStreetMap; ohne Kontaktdaten). Mit Bezirkskarte zeigt sie auch die Sammelbezirke mit
 Namen, färbt die Firmen nach Bezirk oder Priorität und graut alles außerhalb der Bezirke aus.
+Ein Klick auf das Jahr öffnet die **Jahresseite**: der Bericht direkt im Browser, dazu alle
+Dateien zum Herunterladen – auch `bericht.md` selbst.
 
 Woher der Worker die Listen nimmt:
 

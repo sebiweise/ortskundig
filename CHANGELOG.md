@@ -6,6 +6,7 @@
 ## Unveröffentlicht
 
 - **Bericht:** Hat die Bezirkskarte Flächen, meldet der Bericht keine „Straßen ohne Bezirk“ mehr – die Flächen stecken das Gebiet ab, was außerhalb liegt, gehört nicht dazu.
+- **worker:** Jahresseite unter `/_/jahr/<liste>/<jahr>` zeigt `bericht.md` direkt im Browser, mit Excel, Serienbrief und Karte als Übersicht des Jahres. Der Bericht lässt sich weiterhin herunterladen; die Karte verlinkt zurück auf die Jahresseite.
 
 ## v1.7.0 – 2026-12-20
 

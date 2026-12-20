@@ -78,7 +78,7 @@ Dankessatz – im Brief einfach als Feld an passender Stelle einfügen.
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.7.1
+         - uses: sebiweise/ortskundig@v1.7.2
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
@@ -148,7 +148,7 @@ jobs:
     if: vars.R2_BUCKET != ''
     steps:
       - uses: actions/checkout@v7
-      - uses: sebiweise/ortskundig/hochladen@v1.7.1
+      - uses: sebiweise/ortskundig/hochladen@v1.7.2
         with:
           konto-id: ${{ vars.R2_KONTO_ID }}
           zugriffsschluessel-id: ${{ secrets.R2_ZUGRIFFSSCHLUESSEL_ID }}
@@ -226,7 +226,7 @@ jobs:
   worker:
     runs-on: ubuntu-latest
     steps:
-      - uses: sebiweise/ortskundig/worker@v1.7.1
+      - uses: sebiweise/ortskundig/worker@v1.7.2
         with:
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           konto-id: ${{ vars.R2_KONTO_ID }}

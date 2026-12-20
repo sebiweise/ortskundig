@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Bericht:** Hat die Bezirkskarte Flächen, meldet der Bericht keine „Straßen ohne Bezirk“ mehr – die Flächen stecken das Gebiet ab, was außerhalb liegt, gehört nicht dazu.
+
 ## v1.7.0 – 2026-12-20
 
 - **Karte im Worker:** zeigt die Sammelbezirke (Flächen, Linien, Namen), graut alles außerhalb aus und färbt Firmen wahlweise nach Bezirk oder Priorität. Dafür legt ortskundig `bezirke.geojson` in jeden Jahresordner, `hochladen` lädt sie mit hoch.

@@ -164,8 +164,9 @@ function abstandZuBezirk(p: Punkt, karte: BezirksKarte, bezirk: string): number 
  * Sonst entscheidet eine Fläche, in der die Firma liegt – unabhängig von der Straßenliste
  * (z. B. Gewerbegebiete, die zu einem Bezirk gehören).
  *
- * Liefert Straßen, die in der Config fehlen dürften (ohne Karte: nicht gelistet; mit Karte:
- * nicht gelistet, aber nahe an einer Bezirkslinie).
+ * Liefert Straßen, die in der Config fehlen dürften (ohne Karte: nicht gelistet; mit Karte ohne
+ * Flächen: nicht gelistet, aber nahe an einer Bezirkslinie; mit Flächen: keine, denn die Flächen
+ * stecken das Gebiet ab).
  */
 export function ordneBezirke(
 	firmen: Firma[],
@@ -219,6 +220,8 @@ export function ordneBezirke(
 			f.strasse &&
 			!gelistet &&
 			regeln.length &&
+			// Flächen stecken das Gebiet ab: Was außerhalb liegt, gehört nicht dazu.
+			!karte.flaechen.size &&
 			kartenBezirke.some((b) => abstandZuBezirk(p, karte, b) <= maxAbstand)
 		) {
 			offen.set(s, f.strasse);

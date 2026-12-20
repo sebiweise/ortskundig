@@ -8,13 +8,11 @@
 ## v1.3.0 – 2026-12-20
 
 - **Geofabrik:** Download wird bei Verbindungsabbruch, Zeitüberschreitung oder falscher Prüfsumme zweimal wiederholt, bevor auf Overpass ausgewichen wird; Fehlermeldungen nennen die Ursache.
-
 - **Serienbrief:** `serienbrief.csv` für den Seriendruck in Word mit neutraler Anrede, Dankessatz für Spender und optionaler Spalte `briefanrede` in `ergaenzungen.csv`.
 - **Telefonnummern** einheitlich (`+49 2173 123456`).
 - **worker:** Startseite nach Jahren gruppiert mit Erstellungsdatum und Kennzahlen (`lauf.json`), Karte der Firmen (`karte.geojson`, ohne Kontaktdaten).
 - **hochladen:** lädt zusätzlich `serienbrief.csv`, `karte.geojson` und `lauf.json` hoch.
 - README: Aufbewahrung alter Listen (R2-Lifecycle-Regel).
-
 - **Sammelbezirke:** Neue Option `bezirke` in `ortskundig.json` (Straßen, optional mit Hausnummernbereich). Ein Excel-Blatt je Bezirk in Laufreihenfolge, neue Spalte `bezirk`, Bericht mit Straßen ohne Bezirk.
 - **Rücklauf:** Spalten `gespendet_<jahr>` in `ergaenzungen.csv`. Treue Spender (Spende in den beiden Vorjahren) bekommen Priorität A, neue Spalte `gespendet_zuletzt`, Bericht mit Spendern, Quote und Summe je Jahr.
 

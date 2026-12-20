@@ -196,7 +196,7 @@ function seite(titel: string, inhalt: string, extraKopf = ''): string {
 <style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
 section{border:1px solid #ddd;border-radius:.5rem;padding:.25rem 1rem 1rem;margin:1rem 0}
 .zahlen{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:.5rem 0}.zahlen b{font-size:1.2rem}
-small{color:#555}button{font:inherit;padding:.4rem .9rem;cursor:pointer}</style></head>
+small{color:#555}code{background:#f3f3f3;padding:0 .2rem;border-radius:.2rem}button{font:inherit;padding:.4rem .9rem;cursor:pointer}</style></head>
 <body>${inhalt}<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
 }
 
@@ -210,6 +210,138 @@ function htmlAntwort(inhalt: string, extra: Record<string, string> = {}): Respon
 			...extra
 		}
 	});
+}
+
+const pfadLink = (liste: string) => liste.split('/').map(encodeURIComponent).join('/');
+const jahresLink = (liste: string, jahr: string) => `/_/jahr/${pfadLink(liste)}/${jahr}`;
+
+async function leseLauf(
+	speicherort: R2Speicher,
+	dateien: R2Liste['objects']
+): Promise<LaufInfo | undefined> {
+	const laufDatei = dateien.find((d) => d.key.endsWith('/lauf.json'));
+	if (!laufDatei) return undefined;
+	try {
+		return (await new Response((await speicherort.get(laufDatei.key))?.body).json()) as LaufInfo;
+	} catch {
+		return {};
+	}
+}
+
+function erstelltAm(lauf: LaufInfo | undefined, dateien: R2Liste['objects']): string {
+	const erstellt = lauf?.erstellt ? new Date(lauf.erstellt) : dateien[0]?.uploaded;
+	return erstellt
+		? erstellt.toLocaleString('de-DE', {
+				dateStyle: 'medium',
+				timeStyle: 'short',
+				timeZone: 'Europe/Berlin'
+			})
+		: '';
+}
+
+function kennzahlen(lauf: LaufInfo | undefined): string {
+	if (!lauf) return '';
+	const bezirke = Object.entries(lauf.bezirke ?? {})
+		.map(([b, n]) => `${html(b)}: ${zahl(n)}`)
+		.join(' · ');
+	return `<div class="zahlen"><span><b>${zahl(lauf.firmen)}</b> Firmen</span><span><b>${zahl(lauf.neu)}</b> neu</span><span><b>${zahl(lauf.weggefallen)}</b> weggefallen</span><span><b>${zahl(lauf.mit_email)}</b> mit E-Mail</span><span><b>${zahl(lauf.prioritaet_a)}</b> Priorität A</span></div>
+${bezirke ? `<p><small>Bezirke: ${bezirke}</small></p>` : ''}`;
+}
+
+/** Listeneinträge für die Dateien eines Jahres; der Bericht öffnet die Jahresseite, Download daneben. */
+function dateiListe(
+	liste: string,
+	jahr: string,
+	dateien: R2Liste['objects'],
+	aufJahresseite = false
+): string {
+	const eintraege = dateien
+		.map((d) => ({ d, art: DATEIART.find(([re]) => re.test(d.key))?.[1] }))
+		.filter((x) => x.art && !x.d.key.endsWith('.geojson'))
+		.map(({ d, art }) =>
+			d.key.endsWith('/bericht.md') && !aufJahresseite
+				? `<li><a href="${jahresLink(liste, jahr)}">Bericht ansehen</a> <small>(<a href="${link(d.key)}">herunterladen</a>)</small></li>`
+				: `<li><a href="${link(d.key)}">${html(art ?? '')}${aufJahresseite && art === 'Bericht' ? ' herunterladen' : ''}</a> <small>${html(d.key.split('/').at(-1) ?? '')}</small></li>`
+		)
+		.join('');
+	const karte = dateien.some((d) => d.key.endsWith('/karte.geojson'))
+		? `<li><a href="/_/karte/${pfadLink(liste)}/${jahr}">Karte</a></li>`
+		: '';
+	return eintraege + karte;
+}
+
+/**
+ * Kleines Markdown für bericht.md: Überschriften, Listen, Absätze, **fett** und `code`.
+ * Erst wird alles maskiert, dann werden nur diese Auszeichnungen ergänzt – Links und HTML aus
+ * dem Bericht kommen nie als Markup an.
+ */
+export function markdownZuHtml(md: string): string {
+	const inline = (text: string) =>
+		text
+			.split(/(`[^`]+`)/)
+			.map((teil, i) =>
+				i % 2
+					? `<code>${html(teil.slice(1, -1))}</code>`
+					: html(teil).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+			)
+			.join('');
+	const aus: string[] = [];
+	let absatz: string[] = [];
+	let liste: string[] = [];
+	const schliessen = () => {
+		if (absatz.length) aus.push(`<p>${inline(absatz.join(' '))}</p>`);
+		if (liste.length) aus.push(`<ul>${liste.map((l) => `<li>${inline(l)}</li>`).join('')}</ul>`);
+		absatz = [];
+		liste = [];
+	};
+	for (const zeile of md.split(/\r?\n/)) {
+		const ueberschrift = /^(#{1,6})\s+(.*)$/.exec(zeile);
+		const punkt = /^\s*[-*]\s+(.*)$/.exec(zeile);
+		if (ueberschrift) {
+			schliessen();
+			const ebene = Math.max(2, ueberschrift[1].length);
+			aus.push(`<h${ebene}>${inline(ueberschrift[2])}</h${ebene}>`);
+		} else if (punkt) {
+			if (absatz.length) schliessen();
+			liste.push(punkt[1]);
+		} else if (!zeile.trim()) {
+			schliessen();
+		} else {
+			if (liste.length) schliessen();
+			absatz.push(zeile.trim());
+		}
+	}
+	schliessen();
+	return aus.join('\n');
+}
+
+const BERICHT_MAX = 512 * 1024;
+
+/** Jahresseite: Bericht als Webseite, darüber die Dateien zum Herunterladen und die Karte. */
+async function jahresseite(
+	speicherort: R2Speicher,
+	liste: string,
+	jahr: string
+): Promise<Response> {
+	const { objects: dateien } = await speicherort.list({ prefix: `${liste}/${jahr}/` });
+	if (!dateien.length) return antwort(404, 'Nicht gefunden.');
+	const lauf = await leseLauf(speicherort, dateien);
+	let bericht = '';
+	const berichtDatei = dateien.find((d) => d.key.endsWith('/bericht.md'));
+	if (berichtDatei && berichtDatei.size <= BERICHT_MAX) {
+		const objekt = await speicherort.get(berichtDatei.key);
+		if (objekt) bericht = await new Response(objekt.body).text();
+	}
+	// Die erste Überschrift des Berichts („## Firmenliste 2026“) wird zur Seitenüberschrift.
+	const erste = /^\s*#{1,6}\s+(.*)\n?/.exec(bericht);
+	const titel = erste?.[1].trim() || `${lauf?.titel ?? liste} ${jahr}`;
+	if (erste) bericht = bericht.slice(erste[0].length);
+	const inhalt = `<p><a href="/">← Übersicht</a></p><h1>${html(titel)}</h1>
+<small>${html(liste)} · erstellt ${html(erstelltAm(lauf, dateien))}</small>
+${bericht ? '' : kennzahlen(lauf)}
+<section><h2>Dateien</h2><ul>${dateiListe(liste, jahr, dateien, true)}</ul></section>
+${bericht ? `<article>${markdownZuHtml(bericht)}</article>` : '<p>Für dieses Jahr gibt es keinen Bericht.</p>'}`;
+	return htmlAntwort(seite(titel, inhalt));
 }
 
 /**
@@ -247,44 +379,11 @@ async function uebersicht(
 
 	const abschnitte = await Promise.all(
 		sortiert.map(async (g) => {
-			let lauf: LaufInfo = {};
-			const laufDatei = g.dateien.find((d) => d.key.endsWith('/lauf.json'));
-			if (laufDatei) {
-				try {
-					lauf = (await new Response(
-						(await speicherort.get(laufDatei.key))?.body
-					).json()) as LaufInfo;
-				} catch {
-					lauf = {};
-				}
-			}
-			const erstellt = lauf.erstellt ? new Date(lauf.erstellt) : g.dateien[0]?.uploaded;
-			const datum = erstellt
-				? erstellt.toLocaleString('de-DE', {
-						dateStyle: 'medium',
-						timeStyle: 'short',
-						timeZone: 'Europe/Berlin'
-					})
-				: '';
-			const dateien = g.dateien
-				.map((d) => ({ d, art: DATEIART.find(([re]) => re.test(d.key))?.[1] }))
-				.filter((x) => x.art && !x.d.key.endsWith('.geojson'))
-				.map(
-					({ d, art }) =>
-						`<li><a href="${link(d.key)}">${html(art ?? '')}</a> <small>${html(d.key.split('/').at(-1) ?? '')}</small></li>`
-				)
-				.join('');
-			const karte = g.dateien.some((d) => d.key.endsWith('/karte.geojson'))
-				? `<li><a href="/_/karte/${g.liste.split('/').map(encodeURIComponent).join('/')}/${g.jahr}">Karte</a></li>`
-				: '';
-			const bezirke = Object.entries(lauf.bezirke ?? {})
-				.map(([b, n]) => `${html(b)}: ${zahl(n)}`)
-				.join(' · ');
-			return `<section><h2>${html(lauf.titel ?? g.liste)} ${html(g.jahr)}</h2>
-<small>${html(g.liste)} · erstellt ${html(datum)}</small>
-${laufDatei ? `<div class="zahlen"><span><b>${zahl(lauf.firmen)}</b> Firmen</span><span><b>${zahl(lauf.neu)}</b> neu</span><span><b>${zahl(lauf.weggefallen)}</b> weggefallen</span><span><b>${zahl(lauf.mit_email)}</b> mit E-Mail</span><span><b>${zahl(lauf.prioritaet_a)}</b> Priorität A</span></div>` : ''}
-${bezirke ? `<p><small>Bezirke: ${bezirke}</small></p>` : ''}
-<ul>${dateien}${karte}</ul></section>`;
+			const lauf = await leseLauf(speicherort, g.dateien);
+			return `<section><h2><a href="${jahresLink(g.liste, g.jahr)}">${html(lauf?.titel ?? g.liste)} ${html(g.jahr)}</a></h2>
+<small>${html(g.liste)} · erstellt ${html(erstelltAm(lauf, g.dateien))}</small>
+${kennzahlen(lauf)}
+<ul>${dateiListe(g.liste, g.jahr, g.dateien)}</ul></section>`;
 		})
 	);
 	const rest = weitere
@@ -395,7 +494,7 @@ Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
 	.catch((e) => { document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').'; if (!karte.getBounds) karte.setView([51.16, 10.45], 6); });`;
 	const kopf = `<link rel="stylesheet" href="${LEAFLET_CSS}" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="${LEAFLET_JS}" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>`;
-	const inhalt = `<p><a href="/">← Übersicht</a></p><h1>Karte ${html(jahr)}</h1>
+	const inhalt = `<p><a href="/">← Übersicht</a> · <a href="${jahresLink(liste, jahr)}">Jahr ${html(jahr)}</a></p><h1>Karte ${html(jahr)}</h1>
 <p><small><label>Punkte färben nach <select id="faerbung"><option value="prioritaet">Priorität (A rot, B orange, C blau)</option><option value="bezirk">Bezirk</option></select></label></small></p>
 <div id="karte" data-quelle="${html(daten)}" data-bezirke="${html(bezirke)}" style="height:75vh;border-radius:.5rem"></div><p id="fehler"></p>
 <script nonce="${nonce}">${skript}</script>`;
@@ -438,9 +537,11 @@ export default {
 		}
 		const karte = /^_\/karte\/(.+)\/(\d{4})$/.exec(pfad);
 		if (karte) return kartenseite(karte[1], karte[2]);
-		if (pfad.startsWith('_/')) return antwort(404, 'Nicht gefunden.');
+		const jahr = /^_\/jahr\/(.+)\/(\d{4})$/.exec(pfad);
+		if (pfad.startsWith('_/') && !jahr) return antwort(404, 'Nicht gefunden.');
 		let objekt: R2ObjektInhalt | null;
 		try {
+			if (jahr) return await jahresseite(quelle, jahr[1], jahr[2]);
 			if (pfad === '' || pfad.endsWith('/')) return await uebersicht(quelle, pfad, email);
 			objekt = await quelle.get(pfad);
 		} catch (e) {

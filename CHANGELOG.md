@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.5.0 – 2026-12-20
+
 - **Bezirkskarte:** Neue Optionen `bezirke_karte` (GeoJSON mit Bezirkslinien oder -flächen) und `bezirke_abstand`. Geteilte und nur abschnittsweise besammelte Straßen werden nach Lage zugeordnet; mit Karte darf eine Straße in mehreren Bezirken stehen.
 
 ## v1.4.0 – 2026-12-20

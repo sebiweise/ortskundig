@@ -4,7 +4,7 @@
  * z. B. „Förderverein XY, verein@example.org“.
  */
 export const PROJEKT_URL = 'https://github.com/sebiweise/ortskundig';
-export const VERSION = '1.1.0';
+export const VERSION = '1.2.0';
 
 let kontakt = '';
 

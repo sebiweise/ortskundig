@@ -1,0 +1,185 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import worker, {
+	type Env,
+	type R2Speicher,
+	leereSchluesselCache,
+	pruefeToken
+} from '../worker/index.ts';
+
+const TEAM = 'verein.cloudflareaccess.com';
+const AUD = 'aud-1234';
+const b64url = (daten: Uint8Array | string) =>
+	Buffer.from(daten).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
+
+let privat: CryptoKey;
+let oeffentlichJwk: JsonWebKey & { kid: string };
+let fremderPrivat: CryptoKey;
+
+async function schluesselpaar() {
+	return crypto.subtle.generateKey(
+		{
+			name: 'RSASSA-PKCS1-v1_5',
+			modulusLength: 2048,
+			publicExponent: new Uint8Array([1, 0, 1]),
+			hash: 'SHA-256'
+		},
+		true,
+		['sign', 'verify']
+	);
+}
+
+async function token(
+	inhalt: Record<string, unknown>,
+	{ key = privat, kid = 'k1', alg = 'RS256' } = {}
+) {
+	const kopf = b64url(JSON.stringify({ alg, kid, typ: 'JWT' }));
+	const nutz = b64url(JSON.stringify(inhalt));
+	const sig = await crypto.subtle.sign(
+		'RSASSA-PKCS1-v1_5',
+		key,
+		new TextEncoder().encode(`${kopf}.${nutz}`)
+	);
+	return `${kopf}.${nutz}.${b64url(new Uint8Array(sig))}`;
+}
+
+const jetzt = Math.floor(Date.now() / 1000);
+const gueltig = () => ({
+	iss: `https://${TEAM}`,
+	aud: [AUD],
+	exp: jetzt + 600,
+	nbf: jetzt - 10,
+	email: 'kassierer@verein.de'
+});
+
+const certs = vi.fn(async (url: string | URL | Request) => {
+	expect(String(url)).toBe(`https://${TEAM}/cdn-cgi/access/certs`);
+	return new Response(JSON.stringify({ keys: [oeffentlichJwk] }));
+});
+
+beforeAll(async () => {
+	const paar = await schluesselpaar();
+	privat = paar.privateKey;
+	oeffentlichJwk = { ...(await crypto.subtle.exportKey('jwk', paar.publicKey)), kid: 'k1' };
+	fremderPrivat = (await schluesselpaar()).privateKey;
+});
+beforeEach(() => {
+	leereSchluesselCache();
+	certs.mockClear();
+});
+
+describe('pruefeToken', () => {
+	const pruefe = async (t: string) => pruefeToken(t, TEAM, AUD, certs as unknown as typeof fetch);
+
+	it('akzeptiert ein gültiges Token und liefert die E-Mail', async () => {
+		expect(await pruefe(await token(gueltig()))).toBe('kassierer@verein.de');
+	});
+
+	it.each([
+		['fremde Anwendung (aud)', { aud: ['andere'] }],
+		['falscher Aussteller', { iss: 'https://boese.cloudflareaccess.com' }],
+		['abgelaufen', { exp: jetzt - 1 }],
+		['noch nicht gültig', { nbf: jetzt + 3600 }],
+		['ohne Ablaufdatum', { exp: undefined }]
+	])('lehnt ab: %s', async (_, aenderung) => {
+		expect(await pruefe(await token({ ...gueltig(), ...aenderung }))).toBeUndefined();
+	});
+
+	it('lehnt fremde Signaturen, falsche Algorithmen und Unsinn ab', async () => {
+		expect(await pruefe(await token(gueltig(), { key: fremderPrivat }))).toBeUndefined();
+		const [k, n, s] = (await token(gueltig())).split('.');
+		const kopfNone = b64url(JSON.stringify({ alg: 'none', kid: 'k1' }));
+		expect(await pruefe(`${kopfNone}.${n}.${s}`)).toBeUndefined();
+		expect(
+			await pruefe(`${k}.${b64url(JSON.stringify({ ...gueltig(), aud: [AUD, 'x'] }))}.${s}`)
+		).toBeUndefined();
+		expect(await pruefe('kein.token')).toBeUndefined();
+		expect(await pruefe('a.b.c')).toBeUndefined();
+	});
+
+	it('lädt die Schlüssel bei unbekannter kid einmal neu und cacht sie sonst', async () => {
+		await pruefe(await token(gueltig()));
+		await pruefe(await token(gueltig()));
+		expect(certs).toHaveBeenCalledTimes(1);
+		expect(await pruefe(await token(gueltig(), { kid: 'unbekannt' }))).toBeUndefined();
+		expect(certs).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('Worker', () => {
+	const dateien: Record<string, string> = {
+		'haussammlung/aktuell.xlsx': 'xlsx-inhalt',
+		'haussammlung/2026/Firmenliste 2026.xlsx': 'liste-2026'
+	};
+	const bucket: R2Speicher = {
+		async get(key) {
+			const inhalt = dateien[key];
+			return inhalt === undefined
+				? null
+				: {
+						body: new Response(inhalt).body as ReadableStream,
+						size: inhalt.length,
+						httpEtag: '"e"',
+						httpMetadata: { contentType: 'application/x-test' }
+					};
+		},
+		async list({ prefix = '' }) {
+			return {
+				objects: Object.keys(dateien)
+					.filter((k) => k.startsWith(prefix))
+					.map((key) => ({ key, size: 10, uploaded: new Date('2026-08-01') })),
+				truncated: false
+			};
+		}
+	};
+	const env: Env = { LISTEN: bucket, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+	const anfrage = (pfad: string, t?: string, method = 'GET') =>
+		new Request(`https://listen.verein.workers.dev${pfad}`, {
+			method,
+			headers: t ? { 'Cf-Access-Jwt-Assertion': t } : {}
+		});
+
+	beforeEach(() => vi.stubGlobal('fetch', certs));
+
+	it('verweigert alles, solange Access nicht eingerichtet ist', async () => {
+		const res = await worker.fetch(anfrage('/haussammlung/aktuell.xlsx', await token(gueltig())), {
+			LISTEN: bucket
+		});
+		expect(res.status).toBe(503);
+	});
+
+	it('verweigert Anfragen ohne oder mit ungültigem Login', async () => {
+		expect((await worker.fetch(anfrage('/haussammlung/aktuell.xlsx'), env)).status).toBe(403);
+		const fremd = await token(gueltig(), { key: fremderPrivat });
+		expect((await worker.fetch(anfrage('/haussammlung/aktuell.xlsx', fremd), env)).status).toBe(
+			403
+		);
+	});
+
+	it('liefert Dateien mit Login aus, ohne Zwischenspeicherung', async () => {
+		const res = await worker.fetch(
+			anfrage('/haussammlung/2026/Firmenliste%202026.xlsx', await token(gueltig())),
+			env
+		);
+		expect(res.status).toBe(200);
+		expect(await res.text()).toBe('liste-2026');
+		expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+		expect(res.headers.get('Content-Type')).toBe('application/x-test');
+		expect(res.headers.get('Content-Disposition')).toContain('Firmenliste%202026.xlsx');
+	});
+
+	it('zeigt eine Übersicht und meldet fehlende Dateien', async () => {
+		const t = await token(gueltig());
+		const uebersicht = await worker.fetch(anfrage('/', t), env);
+		expect(uebersicht.headers.get('Content-Type')).toContain('text/html');
+		const html = await uebersicht.text();
+		expect(html).toContain('href="/haussammlung/2026/Firmenliste%202026.xlsx"');
+		expect(html).toContain('kassierer@verein.de');
+		expect((await worker.fetch(anfrage('/gibt/es/nicht.xlsx', t), env)).status).toBe(404);
+	});
+
+	it('erlaubt nur Lesen', async () => {
+		expect((await worker.fetch(anfrage('/x', await token(gueltig()), 'DELETE'), env)).status).toBe(
+			405
+		);
+	});
+});

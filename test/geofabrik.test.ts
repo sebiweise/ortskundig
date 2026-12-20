@@ -168,15 +168,50 @@ describe('ladeAuszug', () => {
 
 	it('bricht bei falscher MD5-Summe ab', async () => {
 		stub('0'.repeat(32));
-		await expect(ladeAuszug('europe/germany/bremen', path.join(dir, 'b.pbf'))).rejects.toThrow(
+		await expect(ladeAuszug('europe/germany/bremen', path.join(dir, 'b.pbf'), [0])).rejects.toThrow(
 			/MD5 stimmt nicht/
 		);
 	});
 
 	it('meldet unbekannte Auszüge', async () => {
 		stub('', 404);
-		await expect(ladeAuszug('europe/germany/gibtsnicht', path.join(dir, 'c.pbf'))).rejects.toThrow(
-			/nicht gefunden/
+		await expect(
+			ladeAuszug('europe/germany/gibtsnicht', path.join(dir, 'c.pbf'), [0])
+		).rejects.toThrow(/nicht gefunden/);
+	});
+});
+
+describe('Wiederholen', () => {
+	it('versucht es nach vorübergehenden Fehlern erneut', async () => {
+		const { mitWiederholung } = await import('../src/geofabrik.ts');
+		const pausen: number[] = [];
+		let n = 0;
+		const ergebnis = await mitWiederholung(
+			async () => {
+				if (++n < 3) throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+				return 'ok';
+			},
+			[1, 2],
+			async (ms) => {
+				pausen.push(ms);
+			}
 		);
+		expect(ergebnis).toBe('ok');
+		expect(pausen).toEqual([1, 2]);
+	});
+
+	it('gibt nach dem letzten Versuch auf und nennt die Ursache', async () => {
+		const { fehlerText, mitWiederholung } = await import('../src/geofabrik.ts');
+		const fehler = new TypeError('fetch failed', { cause: { code: 'ETIMEDOUT' } });
+		await expect(
+			mitWiederholung(
+				async () => {
+					throw fehler;
+				},
+				[1],
+				async () => {}
+			)
+		).rejects.toBe(fehler);
+		expect(fehlerText(fehler)).toBe('fetch failed (ETIMEDOUT)');
 	});
 });

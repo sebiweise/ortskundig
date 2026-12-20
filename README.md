@@ -236,6 +236,31 @@ osm_id;name;kategorie;strasse;hausnummer;plz;ort;website;telefon;email;kontaktpe
 Zeilen ohne Treffer stehen im Bericht unter „Ergänzungen ohne Treffer“. Besser noch:
 fehlende Firmen direkt in OpenStreetMap eintragen – davon haben alle etwas.
 
+Optionale Zusatzspalten (einfach hinten an die Kopfzeile anhängen):
+
+- **`bezirk`:** Sammelbezirk für genau diese Firma, z. B. wenn sie keine Straße hat.
+- **`gespendet_2025`, `gespendet_2026` …:** Rücklauf je Jahr. `ja`, `x` oder ein Betrag
+  (`50`, `20,00 €`) heißt gespendet; leer, `nein`, `0` oder `-` heißt nicht. Wer in den
+  beiden Vorjahren gespendet hat, bekommt Priorität **A** (außer ihr habt selbst eine gesetzt),
+  die Spalte `gespendet_zuletzt` nennt das letzte Spendenjahr, und der Bericht zeigt Spender,
+  Quote und Summe je Jahr.
+
+## Sammelbezirke
+
+Sammelt ihr in Gruppen, bekommt jede Gruppe ihr eigenes Blatt in der Excel-Datei, sortiert nach
+Straße und Hausnummer – in der Reihenfolge, in der man geht. Straßen, die durch zwei Bezirke
+laufen, mit Hausnummernbereich angeben:
+
+```json
+"bezirke": {
+  "Richrath": ["Kaiserstraße", "Hauptstraße 1-99"],
+  "Wiescheid": ["Hauptstraße 100-400", "Wiescheider Straße"]
+}
+```
+
+Schreibweisen wie „Hauptstr.“ und „Hauptstraße“ gelten als gleich. Firmen ohne Bezirk landen im
+Blatt „Ohne Bezirk“; der Bericht listet ihre Straßen, damit ihr die Config ergänzen könnt.
+
 ## Datenqualität
 
 - Dieselbe Firma als Gebäude und Punkt (≤ 50 m, gleicher Name) wird zusammengeführt.

@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { pruefeBezirke } from './bezirke.ts';
 import type { Config } from './typen.ts';
 
 /** Prüft die Config (ortskundig.json) und liefert klare Fehlermeldungen statt späterer Folgefehler. */
@@ -40,8 +41,36 @@ export function pruefeConfig(roh: unknown): Config {
 		geofabrik: text('geofabrik', false),
 		kontakt: text('kontakt', false),
 		impressum: c.impressum === undefined ? true : (c.impressum as boolean),
-		titel: text('titel', false) || 'Firmenliste'
+		titel: text('titel', false) || 'Firmenliste',
+		bezirke: {}
 	};
+	if (c.bezirke !== undefined) {
+		const b = c.bezirke;
+		const ok =
+			typeof b === 'object' &&
+			b !== null &&
+			!Array.isArray(b) &&
+			Object.entries(b).every(
+				([k, v]) =>
+					k.trim() &&
+					Array.isArray(v) &&
+					v.length > 0 &&
+					v.every((x) => typeof x === 'string' && x.trim())
+			);
+		if (ok) {
+			cfg.bezirke = Object.fromEntries(
+				Object.entries(b as Record<string, string[]>).map(([k, v]) => [
+					k.trim(),
+					v.map((x) => x.trim())
+				])
+			);
+			fehler.push(...pruefeBezirke(cfg.bezirke));
+		} else {
+			fehler.push(
+				'„bezirke“ muss die Form { "Bezirk": ["Straße", "Straße 1-99"] } haben (jeder Bezirk mit mindestens einer Straße).'
+			);
+		}
+	}
 	if (typeof cfg.impressum !== 'boolean') fehler.push('„impressum“ muss true oder false sein.');
 	if (cfg.geofabrik && !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(cfg.geofabrik)) {
 		fehler.push(

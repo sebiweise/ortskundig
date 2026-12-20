@@ -6,8 +6,13 @@
 	"additionalProperties": false,
 	"required": ["stadt"],
 	"properties": {
-		"$schema": { "type": "string" },
-		"_hinweis": { "type": "string", "description": "Freier Kommentar, wird ignoriert." },
+		"$schema": {
+			"type": "string"
+		},
+		"_hinweis": {
+			"type": "string",
+			"description": "Freier Kommentar, wird ignoriert."
+		},
 		"titel": {
 			"type": "string",
 			"default": "Firmenliste",
@@ -20,7 +25,9 @@
 		},
 		"stadtteile": {
 			"type": "array",
-			"items": { "type": "string" },
+			"items": {
+				"type": "string"
+			},
 			"default": [],
 			"description": "Nur diese Stadtteile (Namen wie in OSM). Leer = ganze Stadt."
 		},
@@ -55,23 +62,51 @@
 		},
 		"amenity": {
 			"type": "array",
-			"items": { "type": "string" },
+			"items": {
+				"type": "string"
+			},
 			"description": "Zusätzliche amenity-Werte, z. B. restaurant, pharmacy."
 		},
 		"tourism": {
 			"type": "array",
-			"items": { "type": "string" },
+			"items": {
+				"type": "string"
+			},
 			"description": "Zusätzliche tourism-Werte, z. B. hotel."
 		},
 		"ausschluss_namen": {
 			"type": "array",
-			"items": { "type": "string" },
+			"items": {
+				"type": "string"
+			},
 			"description": "Namen, die nie in die Liste sollen."
 		},
 		"ausschluss_kategorien": {
 			"type": "array",
-			"items": { "type": "string", "pattern": "^[a-z_:]+=[^=]+$" },
+			"items": {
+				"type": "string",
+				"pattern": "^[a-z_:]+=[^=]+$"
+			},
 			"description": "Kategorien ohne Spender, z. B. office=government, healthcare=hospital."
+		},
+		"bezirke": {
+			"type": "object",
+			"description": "Sammelbezirke: je Bezirk die Straßen, optional mit Hausnummernbereich. Jeder Bezirk bekommt ein eigenes Blatt in der Excel-Datei, sortiert nach Straße und Hausnummer.",
+			"additionalProperties": {
+				"type": "array",
+				"minItems": 1,
+				"items": {
+					"type": "string",
+					"minLength": 1,
+					"pattern": "^.*\\S.*$"
+				}
+			},
+			"examples": [
+				{
+					"Richrath": ["Kaiserstraße", "Hauptstraße 1-99"],
+					"Wiescheid": ["Hauptstraße 100-400", "Wiescheider Straße"]
+				}
+			]
 		}
 	}
 }

@@ -1,3 +1,4 @@
+import { spendenjahre } from './ruecklauf.ts';
 import { type Config, type Firma, type OsmElement, FELDER, leereFirma } from './typen.ts';
 
 /** Schlüssel, bei denen jeder Wert ein Betrieb ist (shop=*, craft=* …). */
@@ -253,8 +254,20 @@ const UEBERNEHMEN = [
 	'notiz',
 	'email',
 	'telefon',
-	'website'
+	'website',
+	'bezirk'
 ] as const;
+
+/**
+ * Letztes Spendenjahr eintragen; wer in den beiden Vorjahren gespendet hat und keine
+ * Priorität vom Verein hat, bekommt A – treue Spender zuerst besuchen.
+ */
+function spender(f: Firma, zeile: Record<string, string>, jahr?: number): void {
+	const zuletzt = spendenjahre(zeile).find((j) => jahr === undefined || j < jahr);
+	if (zuletzt === undefined) return;
+	f.gespendet_zuletzt = String(zuletzt);
+	if (!f.prioritaet && jahr !== undefined && jahr - zuletzt <= 2) f.prioritaet = 'A';
+}
 
 export interface VerwaisteErgaenzung {
 	osm_id: string;
@@ -270,7 +283,8 @@ export interface VerwaisteErgaenzung {
 export function mischeErgaenzungen(
 	firmen: Firma[],
 	zeilen: Record<string, string>[],
-	ortStandard = ''
+	ortStandard = '',
+	jahr?: number
 ): { firmen: Firma[]; verwaist: VerwaisteErgaenzung[] } {
 	const nachId = new Map(firmen.map((f) => [f.osm_id, f]));
 	const verwaist: VerwaisteErgaenzung[] = [];
@@ -302,6 +316,7 @@ export function mischeErgaenzungen(
 				for (const k of UEBERNEHMEN) if (wert(k)) ziel[k] = wert(k);
 				if (wert('kontaktperson') || wert('email') || wert('telefon'))
 					ziel.kontakt_quelle = 'Verein';
+				spender(ziel, z, jahr);
 			}
 		} else if (id && !istManuell) {
 			verwaist.push({
@@ -317,6 +332,7 @@ export function mischeErgaenzungen(
 			manuell.quelle = 'manuell';
 			manuell.ort ||= ortStandard;
 			manuell.kontakt_quelle = 'Verein';
+			spender(manuell, z, jahr);
 			nachId.set(manuell.osm_id, manuell);
 		}
 	}

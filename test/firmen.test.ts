@@ -23,7 +23,8 @@ const cfg: Config = {
 	ort: 'Langenfeld',
 	plz_standard: '40764',
 	impressum: true,
-	titel: 'Firmenliste'
+	titel: 'Firmenliste',
+	bezirke: {}
 };
 
 const elemente: OsmElement[] = [

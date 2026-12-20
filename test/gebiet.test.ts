@@ -15,7 +15,8 @@ const cfg: Config = {
 	ausschluss_kategorien: [],
 	ort: 'Langenfeld',
 	impressum: true,
-	titel: 'Firmenliste'
+	titel: 'Firmenliste',
+	bezirke: {}
 };
 
 const leer = mkdtempSync(path.join(tmpdir(), 'gebiet-leer-'));

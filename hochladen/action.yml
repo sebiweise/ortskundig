@@ -1,0 +1,141 @@
+name: ortskundig – Liste hochladen
+description: Lädt die Firmenliste eines Jahres in einen Cloudflare-R2-Bucket (oder anderen S3-Speicher) und teilt den Link im gemergten Pull Request.
+author: sebiweise
+branding:
+  icon: upload-cloud
+  color: red
+
+inputs:
+  verzeichnis:
+    description: Ordner im Repo mit data/ (wie bei der Haupt-Action).
+    default: '.'
+  jahr:
+    description: Jahr der Liste (leer = neuestes Jahr in data/).
+    default: ''
+  konto-id:
+    description: Cloudflare-Konto-ID (für den R2-Endpunkt). Nicht nötig, wenn `endpunkt` gesetzt ist.
+    default: ''
+  zugriffsschluessel-id:
+    description: Access Key ID des R2-API-Tokens (als Secret übergeben).
+    required: true
+  geheimer-zugriffsschluessel:
+    description: Secret Access Key des R2-API-Tokens (als Secret übergeben).
+    required: true
+  bucket:
+    description: Name des Buckets.
+    required: true
+  pfad:
+    description: 'Ordner im Bucket (Standard: Name des Repos).'
+    default: ${{ github.event.repository.name }}
+  url:
+    description: Adresse, unter der der Bucket erreichbar ist (eigene Domain hinter Cloudflare Access), z. B. https://listen.example.org. Leer = keine Links.
+    default: ''
+  zugriffsschutz-pruefen:
+    description: "'true' = abbrechen, wenn die Liste unter `url` ohne Login abrufbar ist."
+    default: 'true'
+  pr-kommentar:
+    description: "'true' = Links als Kommentar in den gemergten Pull Request schreiben."
+    default: 'true'
+  endpunkt:
+    description: Eigener S3-Endpunkt statt R2 (z. B. für Tests).
+    default: ''
+  token:
+    description: Token für den PR-Kommentar.
+    default: ${{ github.token }}
+
+outputs:
+  link:
+    description: Link zur aktuellen Liste (bleibt jedes Jahr gleich).
+    value: ${{ steps.hochladen.outputs.link }}
+  link-jahr:
+    description: Link zur Liste dieses Jahres.
+    value: ${{ steps.hochladen.outputs.link-jahr }}
+
+runs:
+  using: composite
+  steps:
+    - name: Liste hochladen
+      id: hochladen
+      shell: bash
+      env:
+        VERZEICHNIS: ${{ inputs.verzeichnis }}
+        JAHR_EINGABE: ${{ inputs.jahr }}
+        KONTO: ${{ inputs.konto-id }}
+        AWS_ACCESS_KEY_ID: ${{ inputs.zugriffsschluessel-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.geheimer-zugriffsschluessel }}
+        BUCKET: ${{ inputs.bucket }}
+        PFAD: ${{ inputs.pfad }}
+        URL: ${{ inputs.url }}
+        PRUEFEN: ${{ inputs.zugriffsschutz-pruefen }}
+        KOMMENTAR: ${{ inputs.pr-kommentar }}
+        ENDPUNKT: ${{ inputs.endpunkt }}
+        GH_TOKEN: ${{ inputs.token }}
+        # R2 heißt bei S3-Werkzeugen Region „auto“. Neuere AWS-CLI-Versionen senden sonst
+        # Prüfsummen-Header, die nicht jeder S3-kompatible Speicher annimmt.
+        AWS_DEFAULT_REGION: auto
+        AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+        AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      run: |
+        set -euo pipefail
+        data="${VERZEICHNIS%/}/data"
+        jahr="${JAHR_EINGABE:-$(ls -1 "$data" 2>/dev/null | grep -E '^[0-9]{4}$' | sort | tail -n1 || true)}"
+        [[ $jahr =~ ^[0-9]{4}$ ]] || { echo "::error::Keine Jahresliste in $data gefunden."; exit 1; }
+        ordner="$data/$jahr"
+        xlsx=$(find "$ordner" -maxdepth 1 -name '*.xlsx' -print -quit)
+        [ -n "$xlsx" ] || { echo "::error::Keine Excel-Datei in $ordner."; exit 1; }
+        [[ -n $ENDPUNKT || $KONTO =~ ^[0-9a-f]{32}$ ]] || {
+          echo "::error::konto-id fehlt oder ist ungültig (32 Zeichen, Cloudflare-Dashboard → R2 → Konto-ID)."; exit 1; }
+        [[ $PFAD =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || { echo "::error::Ungültiger pfad: $PFAD"; exit 1; }
+        endpunkt="${ENDPUNKT:-https://${KONTO}.r2.cloudflarestorage.com}"
+        name=$(basename "$xlsx")
+        typ=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+        hochladen() { # quelle ziel content-type
+          aws s3 cp "$1" "s3://${BUCKET}/$2" --endpoint-url "$endpunkt" --only-show-errors \
+            --content-type "$3" --content-disposition "attachment; filename=\"$(basename "$1")\"" \
+            --cache-control "no-store"
+        }
+        hochladen "$xlsx" "${PFAD}/${jahr}/${name}" "$typ"
+        hochladen "$xlsx" "${PFAD}/aktuell.xlsx" "$typ"
+        hochladen "$ordner/bericht.md" "${PFAD}/${jahr}/bericht.md" "text/markdown; charset=utf-8"
+        echo "Hochgeladen nach s3://${BUCKET}/${PFAD}/"
+
+        [ -n "$URL" ] || { echo "Keine url gesetzt – ohne Links fertig."; exit 0; }
+        kodiere() { python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$1"; }
+        basis="${URL%/}"
+        link="${basis}/$(kodiere "${PFAD}/aktuell.xlsx")"
+        link_jahr="${basis}/$(kodiere "${PFAD}/${jahr}/${name}")"
+        echo "link=$link" >> "$GITHUB_OUTPUT"
+        echo "link-jahr=$link_jahr" >> "$GITHUB_OUTPUT"
+
+        # Schutz gegen versehentlich öffentliche Listen: Ohne Login darf die Datei nicht
+        # ausgeliefert werden. Cloudflare Access leitet dann auf die Login-Seite um (302).
+        if [ "$PRUEFEN" = "true" ]; then
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-redirs 0 --max-time 30 "$link" || echo 000)
+          echo "Ohne Login: HTTP $code"
+          if [ "$code" = "200" ]; then
+            echo "::error::Die Liste ist unter $basis OHNE Login abrufbar. Cloudflare Access für diese Domain einrichten (siehe README) oder die Dateien im Bucket löschen."
+            exit 1
+          fi
+          [[ $code =~ ^30[1278]$ || $code = 401 || $code = 403 ]] \
+            || echo "::warning::Unerwartete Antwort ohne Login (HTTP $code) – ist die Domain mit dem Bucket verbunden?"
+        fi
+
+        {
+          echo "### Liste geteilt"
+          echo
+          echo "- Aktuelle Liste: $link"
+          echo "- Liste $jahr: $link_jahr"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ "$KOMMENTAR" = "true" ]; then
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
+          if [ -n "$pr" ]; then
+            gh pr comment "$pr" -R "$GITHUB_REPOSITORY" --body "📎 **Liste $jahr zum Teilen** (Login mit freigegebener E-Mail-Adresse):
+
+        - Immer die aktuelle Liste: $link
+        - Liste $jahr: $link_jahr"
+          else
+            echo "Kein Pull Request zu ${GITHUB_SHA} gefunden – kein Kommentar."
+          fi
+        fi

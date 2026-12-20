@@ -46,3 +46,98 @@ jobs:
           test -s "$ORDNER/Firmenliste Beispiel ${JAHR}.xlsx"
           grep -q "Geofabrik europe/germany/bremen" "$ORDNER/bericht.md"
           [ "$anzahl" -gt 300 ] || { echo "::error::Zu wenige Firmen ($anzahl) – Auszug oder Filter prüfen."; exit 1; }
+
+  hochladen:
+    name: E2E (Hochladen, S3/MinIO)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MINIO_USER: ortskundig
+      MINIO_PASSWORT: ortskundig-test-1234
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: MinIO starten und Testdaten anlegen
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER="$MINIO_USER" -e MINIO_ROOT_PASSWORD="$MINIO_PASSWORT" \
+            minio/minio:latest server /data
+          for i in $(seq 30); do curl -sf http://localhost:9000/minio/health/live && break; sleep 1; done
+          AWS_ACCESS_KEY_ID="$MINIO_USER" AWS_SECRET_ACCESS_KEY="$MINIO_PASSWORT" AWS_DEFAULT_REGION=us-east-1 \
+            aws s3 mb s3://listen --endpoint-url http://localhost:9000
+          mkdir -p test-daten/data/2025 test-daten/data/2026
+          echo "alt" > "test-daten/data/2025/Firmenliste 2025.xlsx"; echo "# 2025" > test-daten/data/2025/bericht.md
+          echo "neu" > "test-daten/data/2026/Firmenliste 2026.xlsx"; echo "# 2026" > test-daten/data/2026/bericht.md
+
+      # Ohne url: nur Upload, neuestes Jahr automatisch.
+      - uses: ./hochladen
+        with:
+          verzeichnis: test-daten
+          zugriffsschluessel-id: ${{ env.MINIO_USER }}
+          geheimer-zugriffsschluessel: ${{ env.MINIO_PASSWORT }}
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          pr-kommentar: 'false'
+
+      - name: Upload prüfen
+        env:
+          AWS_ACCESS_KEY_ID: ${{ env.MINIO_USER }}
+          AWS_SECRET_ACCESS_KEY: ${{ env.MINIO_PASSWORT }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 ls --recursive s3://listen --endpoint-url http://localhost:9000 | tee liste.txt
+          grep -q "verein/haussammlung/2026/Firmenliste 2026.xlsx" liste.txt
+          grep -q "verein/haussammlung/aktuell.xlsx" liste.txt
+          grep -q "verein/haussammlung/2026/bericht.md" liste.txt
+          ! grep -q "/2025/" liste.txt
+          aws s3 cp s3://listen/verein/haussammlung/aktuell.xlsx - --endpoint-url http://localhost:9000 | grep -qx neu
+
+      # MinIO liefert ohne Anmeldung 403 – wie ein geschützter Bucket.
+      - uses: ./hochladen
+        id: geschuetzt
+        with:
+          verzeichnis: test-daten
+          jahr: '2025'
+          zugriffsschluessel-id: ${{ env.MINIO_USER }}
+          geheimer-zugriffsschluessel: ${{ env.MINIO_PASSWORT }}
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          url: http://localhost:9000/listen
+          pr-kommentar: 'false'
+
+      - name: Links prüfen
+        env:
+          LINK: ${{ steps.geschuetzt.outputs.link }}
+          LINK_JAHR: ${{ steps.geschuetzt.outputs.link-jahr }}
+        run: |
+          test "$LINK" = "http://localhost:9000/listen/verein/haussammlung/aktuell.xlsx"
+          test "$LINK_JAHR" = "http://localhost:9000/listen/verein/haussammlung/2025/Firmenliste%202025.xlsx"
+
+      # Ein Server, der die Liste ohne Login ausliefert: Die Action muss abbrechen.
+      - name: Öffentlichen Server simulieren
+        run: |
+          mkdir -p oeffentlich/verein/haussammlung && echo neu > oeffentlich/verein/haussammlung/aktuell.xlsx
+          (cd oeffentlich && python3 -m http.server 8000 > /dev/null 2>&1 &)
+          for i in $(seq 10); do curl -sf -o /dev/null http://localhost:8000/verein/haussammlung/aktuell.xlsx && break; sleep 1; done
+
+      - uses: ./hochladen
+        id: oeffentlich
+        continue-on-error: true
+        with:
+          verzeichnis: test-daten
+          zugriffsschluessel-id: ${{ env.MINIO_USER }}
+          geheimer-zugriffsschluessel: ${{ env.MINIO_PASSWORT }}
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          url: http://localhost:8000
+          pr-kommentar: 'false'
+
+      - name: Abbruch bei öffentlicher Liste prüfen
+        env:
+          ERGEBNIS: ${{ steps.oeffentlich.outcome }}
+        run: test "$ERGEBNIS" = "failure"

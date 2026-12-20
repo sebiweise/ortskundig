@@ -1,15 +1,22 @@
 import { type Config, type Firma, type OsmElement, FELDER, leereFirma } from './typen.ts';
 
-const KATEGORIE_KEYS = [
+/** Schlüssel, bei denen jeder Wert ein Betrieb ist (shop=*, craft=* …). */
+export const BETRIEB_SCHLUESSEL = [
 	'shop',
 	'craft',
 	'office',
 	'healthcare',
-	'amenity',
-	'tourism',
 	'industrial',
-	'company',
-	'building'
+	'company'
+];
+/** Gebäudearten, die mit Namen als Betrieb zählen. */
+export const BETRIEB_GEBAEUDE = [
+	'commercial',
+	'industrial',
+	'office',
+	'retail',
+	'warehouse',
+	'manufacture'
 ];
 
 function tag(t: Record<string, string>, ...keys: string[]): string {
@@ -17,9 +24,20 @@ function tag(t: Record<string, string>, ...keys: string[]): string {
 	return '';
 }
 
-export function kategorie(t: Record<string, string>): string {
-	const k = KATEGORIE_KEYS.find((key) => t[key]);
-	return k ? `${k}=${t[k]}` : '';
+/**
+ * Kategorie eines Betriebs („shop=bakery“) oder leer, wenn das Objekt kein Betrieb ist.
+ * Dieselbe Auswahl wie die Overpass-Abfrage: Bei Geofabrik kommen alle benannten Objekte an
+ * (Schulen, Parkplätze, Schutzhütten …), gefiltert wird erst hier.
+ */
+export function kategorie(
+	t: Record<string, string>,
+	cfg: Pick<Config, 'amenity' | 'tourism'>
+): string {
+	for (const k of BETRIEB_SCHLUESSEL) if (t[k]) return `${k}=${t[k]}`;
+	if (t.amenity && cfg.amenity.includes(t.amenity)) return `amenity=${t.amenity}`;
+	if (t.tourism && cfg.tourism.includes(t.tourism)) return `tourism=${t.tourism}`;
+	if (t.building && BETRIEB_GEBAEUDE.includes(t.building)) return `building=${t.building}`;
+	return '';
 }
 
 /** "Langenfeld (Rheinland)" → "Langenfeld": Klammerzusätze weg, einheitlich für Serienbriefe. */
@@ -92,7 +110,7 @@ export function elementeZuFirmen(
 	for (const e of elements) {
 		const t = e.tags ?? {};
 		const name = tag(t, 'name');
-		const kat = kategorie(t);
+		const kat = kategorie(t, cfg);
 		if (!name || !kat || ausschluss.has(name.toLowerCase()) || ausschlussKat.has(kat)) continue;
 		const pos = koordinaten(e);
 		firmen.push({

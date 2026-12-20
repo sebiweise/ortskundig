@@ -65,7 +65,7 @@ Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktpers
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.0.0
+         - uses: sebiweise/ortskundig@v1.0.1
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { userAgent } from './agent.ts';
+import { BETRIEB_GEBAEUDE, BETRIEB_SCHLUESSEL } from './firmen.ts';
 import type { Config, OsmElement } from './typen.ts';
 
 const ENDPOINTS = [
@@ -146,8 +147,8 @@ export function baueQuery(cfg: Config, gebiet: Gebiet): string {
 	const amenity = cfg.amenity.join('|');
 	const tourism = cfg.tourism.join('|');
 	const betriebe = gebiet.filter.flatMap((f) => [
-		`  nwr["name"][~"^(shop|craft|office|healthcare|industrial|company)$"~"."]${f};`,
-		`  nwr["name"]["building"~"^(commercial|industrial|office|retail|warehouse|manufacture)$"]${f};`,
+		`  nwr["name"][~"^(${BETRIEB_SCHLUESSEL.join('|')})$"~"."]${f};`,
+		`  nwr["name"]["building"~"^(${BETRIEB_GEBAEUDE.join('|')})$"]${f};`,
 		`  nwr["name"]["amenity"~"^(${amenity})$"]${f};`,
 		`  nwr["name"]["tourism"~"^(${tourism})$"]${f};`
 	]);

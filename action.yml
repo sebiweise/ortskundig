@@ -1,0 +1,124 @@
+name: ortskundig
+description: Firmenliste eines Ortes aus OpenStreetMap erzeugen (mit Impressum-Kontakten und Vorjahresvergleich) und als Pull Request einreichen.
+author: sebiweise
+branding:
+  icon: map-pin
+  color: red
+
+inputs:
+  verzeichnis:
+    description: Ordner im Repo mit ortskundig.json, ergaenzungen.csv und data/ (relativ zum Repo).
+    default: '.'
+  config:
+    description: Name der Config-Datei im Verzeichnis.
+    default: ortskundig.json
+  jahr:
+    description: Jahr der Liste (leer = aktuelles Jahr).
+    default: ''
+  impressum:
+    description: "'false' = keine Websites abrufen (überschreibt die Config)."
+    default: 'true'
+  pull-request:
+    description: "'true' = Ergebnis als Pull Request „<titel> <jahr>“ einreichen; 'false' = nur erzeugen."
+    default: 'true'
+  workflows-starten:
+    description: Workflows, die für den PR-Branch gestartet werden (PRs von GitHub Actions lösen keine aus), z. B. "ci.yml security.yml".
+    default: ''
+  token:
+    description: Token für Push und Pull Request.
+    default: ${{ github.token }}
+
+outputs:
+  jahr:
+    description: Jahr der erzeugten Liste.
+    value: ${{ steps.liste.outputs.jahr }}
+  verzeichnis:
+    description: Ordner mit den Dateien des Jahres (data/<jahr>).
+    value: ${{ steps.liste.outputs.ordner }}
+  pull-request:
+    description: URL des Pull Requests (leer, wenn keiner angelegt wurde).
+    value: ${{ steps.pr.outputs.url }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: ${{ github.action_path }}/.nvmrc
+
+    - name: osmium-tool installieren
+      shell: bash
+      run: |
+        if ! command -v osmium > /dev/null; then
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends osmium-tool
+        fi
+        osmium --version | head -n1
+
+    # Nur Laufzeit-Abhängigkeiten, ohne Install-Skripte; pnpm-Version aus package.json.
+    - name: Abhängigkeiten installieren
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        pnpm_version=$(node -p "require('./package.json').packageManager.split('@')[1]")
+        npx -y "pnpm@${pnpm_version}" install --frozen-lockfile --prod --ignore-scripts
+
+    - name: Liste erzeugen
+      id: liste
+      shell: bash
+      env:
+        VERZEICHNIS: ${{ inputs.verzeichnis }}
+        CONFIG: ${{ inputs.config }}
+        JAHR_EINGABE: ${{ inputs.jahr }}
+        IMPRESSUM: ${{ inputs.impressum }}
+      run: |
+        jahr="${JAHR_EINGABE:-$(date +%Y)}"
+        [[ $jahr =~ ^[0-9]{4}$ ]] || { echo "::error::Ungültiges Jahr: $jahr"; exit 1; }
+        args=(--verzeichnis "$VERZEICHNIS" --config "$CONFIG" --jahr "$jahr")
+        [ "$IMPRESSUM" = "false" ] && args+=(--ohne-impressum)
+        node "$GITHUB_ACTION_PATH/src/cli.ts" "${args[@]}"
+        echo "jahr=$jahr" >> "$GITHUB_OUTPUT"
+        echo "ordner=${VERZEICHNIS%/}/data/$jahr" >> "$GITHUB_OUTPUT"
+
+    # Ein Branch pro Jahr. Ein erneuter Lauf überschreibt ihn und aktualisiert den offenen PR.
+    - name: Pull Request anlegen oder aktualisieren
+      id: pr
+      if: inputs.pull-request == 'true'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        JAHR: ${{ steps.liste.outputs.jahr }}
+        ORDNER: ${{ steps.liste.outputs.ordner }}
+        VERZEICHNIS: ${{ inputs.verzeichnis }}
+        CONFIG: ${{ inputs.config }}
+        STARTEN: ${{ inputs.workflows-starten }}
+        BASIS: ${{ github.event.repository.default_branch }}
+      run: |
+        titel=$(node -p "require(require('path').resolve(process.env.VERZEICHNIS, process.env.CONFIG)).titel || 'Firmenliste'")
+        branch="ortskundig/${JAHR}"
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git switch -C "$branch"
+        git add "$ORDNER"
+        if git diff --cached --quiet; then
+          echo "Keine Änderungen gegenüber ${BASIS}."
+          exit 0
+        fi
+        git commit -m "chore(daten): ${titel} ${JAHR}"
+        git push --force -u origin "$branch"
+        {
+          echo "Automatisch erzeugt mit [ortskundig](https://github.com/sebiweise/ortskundig)."
+          echo "Nach dem Review mergen; die Excel-Datei liegt dann unter \`${ORDNER}/\`."
+          echo
+          cat "${ORDNER}/bericht.md"
+        } > "$RUNNER_TEMP/body.md"
+        if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+          gh pr edit "$branch" --body-file "$RUNNER_TEMP/body.md"
+        else
+          gh pr create --base "$BASIS" --head "$branch" --title "${titel} ${JAHR}" --body-file "$RUNNER_TEMP/body.md"
+        fi
+        echo "url=$(gh pr view "$branch" --json url --jq .url)" >> "$GITHUB_OUTPUT"
+        # Pull Requests von GitHub Actions starten keine Workflows; daher von Hand.
+        for wf in $STARTEN; do
+          gh workflow run "$wf" --ref "$branch" || echo "::warning::Workflow $wf konnte nicht gestartet werden."
+        done

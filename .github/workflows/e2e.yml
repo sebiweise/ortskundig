@@ -1,0 +1,48 @@
+name: E2E
+
+# Führt die Action mit echten Daten aus: Geofabrik-Auszug Bremen, Stadt Bremerhaven,
+# ohne Impressum und ohne Pull Request. Prüft Download, osmium und die Auswertung.
+on:
+  pull_request:
+  push:
+    branches: [master]
+  # Geofabrik und OSM-Daten ändern sich auch ohne Code-Änderung.
+  schedule:
+    - cron: '41 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  geofabrik:
+    name: E2E (Geofabrik, Bremerhaven)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: ./
+        id: liste
+        with:
+          verzeichnis: beispiel
+          impressum: 'false'
+          pull-request: 'false'
+
+      - name: Ergebnis prüfen
+        env:
+          ORDNER: ${{ steps.liste.outputs.verzeichnis }}
+          JAHR: ${{ steps.liste.outputs.jahr }}
+        run: |
+          ls -la "$ORDNER"
+          anzahl=$(( $(wc -l < "$ORDNER/firmen.csv") - 1 ))
+          echo "Firmen: $anzahl"
+          test -s "$ORDNER/Firmenliste Beispiel ${JAHR}.xlsx"
+          grep -q "Geofabrik europe/germany/bremen" "$ORDNER/bericht.md"
+          [ "$anzahl" -gt 300 ] || { echo "::error::Zu wenige Firmen ($anzahl) – Auszug oder Filter prüfen."; exit 1; }

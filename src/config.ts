@@ -1,0 +1,89 @@
+import { readFileSync } from 'node:fs';
+import type { Config } from './typen.ts';
+
+/** Prüft die Config (ortskundig.json) und liefert klare Fehlermeldungen statt späterer Folgefehler. */
+export function pruefeConfig(roh: unknown): Config {
+	const fehler: string[] = [];
+	if (typeof roh !== 'object' || roh === null || Array.isArray(roh)) {
+		throw new Error('Config: erwartet ein Objekt ({ … }).');
+	}
+	const c = roh as Record<string, unknown>;
+
+	const text = (k: string, pflicht: boolean) => {
+		const v = c[k];
+		if (v === undefined && !pflicht) return undefined;
+		if (typeof v !== 'string' || (pflicht && !v.trim())) {
+			fehler.push(`„${k}“ muss ein ${pflicht ? 'nicht leerer ' : ''}Text sein.`);
+			return '';
+		}
+		return v.trim();
+	};
+	const liste = (k: string) => {
+		const v = c[k] ?? [];
+		if (!Array.isArray(v) || v.some((x) => typeof x !== 'string' || !x.trim())) {
+			fehler.push(`„${k}“ muss eine Liste von Texten sein, z. B. ["a", "b"].`);
+			return [];
+		}
+		return v.map((x: string) => x.trim());
+	};
+
+	const cfg: Config = {
+		stadt: text('stadt', true) ?? '',
+		stadtteile: liste('stadtteile'),
+		gebiet_datei: text('gebiet_datei', false) || 'gebiet.geojson',
+		amenity: liste('amenity'),
+		tourism: liste('tourism'),
+		ausschluss_namen: liste('ausschluss_namen'),
+		ausschluss_kategorien: liste('ausschluss_kategorien'),
+		ort: text('ort', false) ?? '',
+		plz_standard: text('plz_standard', false),
+		geofabrik: text('geofabrik', false),
+		kontakt: text('kontakt', false),
+		impressum: c.impressum === undefined ? true : (c.impressum as boolean),
+		titel: text('titel', false) || 'Firmenliste'
+	};
+	if (typeof cfg.impressum !== 'boolean') fehler.push('„impressum“ muss true oder false sein.');
+	if (cfg.geofabrik && !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(cfg.geofabrik)) {
+		fehler.push(
+			'„geofabrik“ muss ein Pfad von download.geofabrik.de ohne Endung sein, z. B. "europe/germany/bremen".'
+		);
+	}
+
+	if (cfg.plz_standard && !/^\d{5}$/.test(cfg.plz_standard)) {
+		fehler.push('„plz_standard“ muss eine fünfstellige PLZ sein oder fehlen.');
+	}
+	// Werte landen in Overpass-Regex und -Strings: Anführungszeichen würden die Abfrage brechen.
+	for (const [k, werte] of Object.entries({
+		stadt: [cfg.stadt],
+		stadtteile: cfg.stadtteile,
+		amenity: cfg.amenity,
+		tourism: cfg.tourism
+	})) {
+		if (werte.some((w) => /["\\]/.test(w))) fehler.push(`„${k}“ darf keine " oder \\ enthalten.`);
+	}
+	for (const k of cfg.ausschluss_kategorien) {
+		if (!/^[a-z_:]+=[^=]+$/.test(k)) {
+			fehler.push(
+				`„ausschluss_kategorien“: „${k}“ hat nicht die Form schlüssel=wert (z. B. office=government).`
+			);
+		}
+	}
+	const bekannt = new Set([...Object.keys(cfg), '_hinweis', '$schema']);
+	const unbekannt = Object.keys(c).filter((k) => !bekannt.has(k));
+	if (unbekannt.length) fehler.push(`Unbekannte Einträge (Tippfehler?): ${unbekannt.join(', ')}`);
+
+	if (fehler.length) throw new Error(`Die Config ist fehlerhaft:\n- ${fehler.join('\n- ')}`);
+	return cfg;
+}
+
+export function ladeConfig(datei: string): Config {
+	let json: unknown;
+	try {
+		json = JSON.parse(readFileSync(datei, 'utf8'));
+	} catch (e) {
+		throw new Error(`${datei} lässt sich nicht lesen: ${(e as Error).message}`, {
+			cause: e
+		});
+	}
+	return pruefeConfig(json);
+}

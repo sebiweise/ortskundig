@@ -1,0 +1,3 @@
+# Keep the pnpm pin from "packageManager" out of pnpm-lock.yaml: with it, pnpm 12
+# writes the lockfile as two YAML documents, which some YAML tooling cannot parse.
+pmOnFail: ignore

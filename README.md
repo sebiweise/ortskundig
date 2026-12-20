@@ -1,0 +1,156 @@
+# ortskundig
+
+Erzeugt eine **Liste aller Betriebe eines Ortes** aus OpenStreetMap: mit Adresse, Website,
+E-Mail, Telefon und Kontaktperson aus dem Impressum, abgeglichen mit der Liste des Vorjahres.
+Gedacht für Vereine, Feuerwehren, Schulfördervereine und alle, die einmal im Jahr die
+Betriebe vor Ort anschreiben – etwa für eine Haussammlung oder Sponsorensuche.
+
+Läuft als **GitHub Action** in eurem eigenen (privaten) Repo: Jedes Jahr kommt die neue Liste
+als Pull Request mit Bericht („12 neu, 5 weggefallen“) und Excel-Datei.
+
+## Was rauskommt
+
+Pro Jahr ein Ordner `data/<jahr>/`:
+
+| Datei                        | Inhalt                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------ |
+| `<titel> <jahr>.xlsx`        | Excel mit den Blättern **Alle**, **Neu**, **Weggefallen** (zum Arbeiten) |
+| `firmen.csv`                 | Alle Firmen (Semikolon), Grundlage für den Vorjahresvergleich            |
+| `neu.csv`, `weggefallen.csv` | Unterschiede zum Vorjahr                                                 |
+| `bericht.md`                 | Zusammenfassung, steht auch im Pull Request                              |
+
+Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktperson`,
+`anrede_name` („Sehr geehrte/r …“), `kontakt_quelle`, `email`, `telefon`, `website`,
+`impressum_status`, `notiz`, `osm_link`.
+
+## Einrichten
+
+1. Neues **privates** Repo für euren Verein anlegen (privat, weil Notizen und Ansprechpartner dazukommen).
+2. `ortskundig.json` anlegen:
+
+   ```json
+   {
+   	"$schema": "https://raw.githubusercontent.com/sebiweise/ortskundig/master/ortskundig.schema.json",
+   	"titel": "Firmenliste Haussammlung",
+   	"stadt": "Langenfeld (Rheinland)",
+   	"ort": "Langenfeld",
+   	"plz_standard": "40764",
+   	"geofabrik": "europe/germany/nordrhein-westfalen/duesseldorf-regbez",
+   	"kontakt": "Förderverein XY, verein@example.org",
+   	"amenity": ["restaurant", "cafe", "fast_food", "pharmacy", "doctors", "fuel", "bank"],
+   	"tourism": ["hotel"],
+   	"ausschluss_kategorien": ["office=government", "office=religion", "healthcare=hospital"]
+   }
+   ```
+
+   - `stadt` genau wie in OpenStreetMap (auf [openstreetmap.org](https://www.openstreetmap.org) suchen).
+   - `geofabrik`: der kleinste Auszug von [download.geofabrik.de](https://download.geofabrik.de), der euren Ort enthält – Pfad ohne `-latest.osm.pbf`.
+   - Alle Optionen mit Erklärung: [`ortskundig.schema.json`](ortskundig.schema.json) (VS Code ergänzt sie dank `$schema` automatisch).
+
+3. `.github/workflows/firmenliste.yml`:
+
+   ```yaml
+   name: Firmenliste
+   on:
+     schedule:
+       - cron: '17 6 1 8 *' # jedes Jahr am 1. August
+     workflow_dispatch:
+   permissions:
+     contents: write
+     pull-requests: write
+     actions: write
+   jobs:
+     liste:
+       runs-on: ubuntu-latest
+       timeout-minutes: 30
+       steps:
+         - uses: actions/checkout@v7
+         - uses: sebiweise/ortskundig@v1.0.0
+   ```
+
+4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
+   Actions to create and approve pull requests“ einschalten.
+5. Workflow einmal von Hand starten (**Actions → Firmenliste → Run workflow**).
+
+Tipp: Mit einem Dependabot-Eintrag für `github-actions` bekommt ihr neue ortskundig-Versionen als PR.
+
+### Optionen der Action
+
+| Input               | Standard          | Bedeutung                                                                                |
+| ------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `verzeichnis`       | `.`               | Ordner mit `ortskundig.json`, `ergaenzungen.csv` und `data/`                             |
+| `config`            | `ortskundig.json` | Name der Config-Datei                                                                    |
+| `jahr`              | aktuelles Jahr    | Jahr der Liste                                                                           |
+| `impressum`         | `true`            | `false` = keine Websites abrufen                                                         |
+| `pull-request`      | `true`            | `false` = nur erzeugen (z. B. um die Dateien selbst weiterzuverarbeiten)                 |
+| `workflows-starten` | –                 | z. B. `ci.yml security.yml`: für den PR-Branch starten (PRs von Actions lösen keine aus) |
+
+Outputs: `jahr`, `verzeichnis` (Ordner der Liste), `pull-request` (URL).
+
+## Gebiet
+
+1. **`gebiet.geojson`** im Verzeichnis, falls vorhanden – z. B. euer Einsatz- oder Sammelgebiet,
+   auf [geojson.io](https://geojson.io) gezeichnet (mehrere Flächen sind ok).
+2. Sonst **`stadtteile`** (Namen wie in OSM), falls gesetzt.
+3. Sonst die **ganze Stadt**.
+
+## Datenquelle
+
+Mit `geofabrik` in der Config lädt ortskundig den Geofabrik-Auszug (MD5-geprüft) und schneidet
+ihn mit [osmium-tool](https://osmcode.org/osmium-tool/) zu. Das ist zuverlässig und belastet keine
+gemeinsam genutzten Server. Ohne `geofabrik` – oder wenn der Download scheitert – fragt
+ortskundig die öffentlichen [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API)-Server.
+Die sind oft überlastet; bitte nach Möglichkeit Geofabrik nutzen.
+
+## Vereinswissen: `ergaenzungen.csv`
+
+Semikolon-getrennt, in Excel bearbeitbar. Kopfzeile:
+
+```
+osm_id;name;kategorie;strasse;hausnummer;plz;ort;website;telefon;email;kontaktperson;anrede_name;ansprechpartner;prioritaet;notiz;ausschliessen
+```
+
+- **Notizen und Priorität:** `osm_id` aus der Liste (z. B. `node/123456`) plus `prioritaet` (A/B/C), `ansprechpartner`, `notiz` …
+- **Ausblenden:** `osm_id` + `ausschliessen` = `ja`.
+- **Fehlt in OSM:** Zeile ohne `osm_id`, mit `name`, `strasse`, `hausnummer` …
+
+Ändert sich in OSM eine `osm_id`, findet ortskundig die Firma über Name und Adresse wieder.
+Zeilen ohne Treffer stehen im Bericht unter „Ergänzungen ohne Treffer“. Besser noch:
+fehlende Firmen direkt in OpenStreetMap eintragen – davon haben alle etwas.
+
+## Datenqualität
+
+- Dieselbe Firma als Gebäude und Punkt (≤ 50 m, gleicher Name) wird zusammengeführt.
+- Fehlende Adressen kommen von der nächsten Hausadresse (≤ 40 m), fehlende PLZ aus derselben Straße.
+- Ketten (`brand` in OSM) stehen am Ende; ihr Impressum-Kontakt ist als `Impressum (Zentrale)` markiert.
+- **Zum Arbeiten die Excel-Datei nehmen:** In der CSV steht vor `+ = - @` ein Hochkomma (Schutz vor Formeln in Excel).
+
+## Impressum und Datenschutz
+
+ortskundig liest nur öffentliche Firmenangaben: OSM-Daten und das Impressum, das Firmen nach
+§ 5 DDG veröffentlichen müssen. Es beachtet `robots.txt`, fragt höchstens 8 Websites gleichzeitig
+und hört nach 12 Minuten auf.
+
+**Verantwortlich für die Verarbeitung seid ihr** als Verein, der die Liste erstellt und nutzt.
+Kontaktpersonen sind personenbezogene Daten: Nutzt sie nur für euren Zweck, haltet das Repo privat
+und löscht, was ihr nicht mehr braucht. Für ungefragte Werbe-E-Mails gilt § 7 UWG – ein Brief ist
+meist die sicherere Wahl. Das ist keine Rechtsberatung.
+
+Mit `"impressum": false` in der Config ruft ortskundig keine Websites ab.
+
+## Lokal ausführen
+
+Node.js 26, pnpm 12 und osmium-tool:
+
+```sh
+pnpm install
+pnpm ortskundig --verzeichnis ../mein-verein               # wie in der Action
+pnpm ortskundig --verzeichnis beispiel --ohne-impressum    # Beispiel: Bremerhaven
+pnpm ortskundig --quelle overpass                          # Overpass statt Geofabrik
+pnpm lint && pnpm typecheck && pnpm test
+```
+
+## Lizenz
+
+Code: [MIT](LICENSE). Daten: © OpenStreetMap-Mitwirkende, [ODbL](https://www.openstreetmap.org/copyright) –
+wer die Listen weitergibt, nennt bitte die Quelle.

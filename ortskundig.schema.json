@@ -1,0 +1,77 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://raw.githubusercontent.com/sebiweise/ortskundig/master/ortskundig.schema.json",
+	"title": "ortskundig-Config",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["stadt"],
+	"properties": {
+		"$schema": { "type": "string" },
+		"_hinweis": { "type": "string", "description": "Freier Kommentar, wird ignoriert." },
+		"titel": {
+			"type": "string",
+			"default": "Firmenliste",
+			"description": "Überschrift im Bericht und Name der Excel-Datei, z. B. „Firmenliste Haussammlung“."
+		},
+		"stadt": {
+			"type": "string",
+			"minLength": 1,
+			"description": "Name der Stadt/Gemeinde genau wie in OpenStreetMap, z. B. „Langenfeld (Rheinland)“."
+		},
+		"stadtteile": {
+			"type": "array",
+			"items": { "type": "string" },
+			"default": [],
+			"description": "Nur diese Stadtteile (Namen wie in OSM). Leer = ganze Stadt."
+		},
+		"gebiet_datei": {
+			"type": "string",
+			"default": "gebiet.geojson",
+			"description": "Eigenes Gebiet als GeoJSON (z. B. von geojson.io). Hat Vorrang vor Stadt/Stadtteilen."
+		},
+		"geofabrik": {
+			"type": "string",
+			"pattern": "^[a-z0-9-]+(/[a-z0-9-]+)*$",
+			"description": "Geofabrik-Auszug, der das Gebiet enthält, ohne Endung, z. B. „europe/germany/nordrhein-westfalen/duesseldorf-regbez“. Fehlt er, wird Overpass gefragt.",
+			"examples": ["europe/germany/bremen", "europe/germany/nordrhein-westfalen/duesseldorf-regbez"]
+		},
+		"kontakt": {
+			"type": "string",
+			"description": "Wer anfragt (Verein, E-Mail). Steht im User-Agent, damit Server-Betreiber euch erreichen können."
+		},
+		"ort": {
+			"type": "string",
+			"description": "Ort für Einträge ohne addr:city, z. B. „Langenfeld“."
+		},
+		"plz_standard": {
+			"type": "string",
+			"pattern": "^[0-9]{5}$",
+			"description": "PLZ, falls weder OSM noch eine Nachbaradresse eine liefert. Nur bei Orten mit einer einzigen PLZ."
+		},
+		"impressum": {
+			"type": "boolean",
+			"default": true,
+			"description": "Kontaktdaten aus dem Impressum der Firmen-Websites lesen."
+		},
+		"amenity": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Zusätzliche amenity-Werte, z. B. restaurant, pharmacy."
+		},
+		"tourism": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Zusätzliche tourism-Werte, z. B. hotel."
+		},
+		"ausschluss_namen": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Namen, die nie in die Liste sollen."
+		},
+		"ausschluss_kategorien": {
+			"type": "array",
+			"items": { "type": "string", "pattern": "^[a-z_:]+=[^=]+$" },
+			"description": "Kategorien ohne Spender, z. B. office=government, healthcare=hospital."
+		}
+	}
+}

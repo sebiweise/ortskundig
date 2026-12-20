@@ -1,0 +1,11 @@
+{
+	"$schema": "../ortskundig.schema.json",
+	"titel": "Firmenliste Beispiel",
+	"stadt": "Bremerhaven",
+	"ort": "Bremerhaven",
+	"geofabrik": "europe/germany/bremen",
+	"kontakt": "ortskundig E2E-Test",
+	"amenity": ["restaurant", "cafe", "fast_food", "pharmacy", "fuel", "bank"],
+	"tourism": ["hotel"],
+	"ausschluss_kategorien": ["office=government", "office=religion", "healthcare=hospital"]
+}

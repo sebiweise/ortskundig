@@ -1,0 +1,99 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit configuration for ortskundig.
+language: de-DE
+tone_instructions: >-
+  Sachlich und knapp auf Deutsch. Fehler, die Firmen aus der Liste fallen
+  lassen, falsche Kontaktdaten erzeugen, alte Jahreslisten unlesbar machen
+  oder die öffentliche Schnittstelle (action.yml, Config) brechen, immer
+  zuerst nennen.
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  poem: false
+  collapse_walkthrough: true
+  sequence_diagrams: false
+
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - '^master$'
+    ignore_usernames:
+      - dependabot[bot]
+
+  path_filters:
+    - '!pnpm-lock.yaml'
+    - '!beispiel/data/**'
+
+  path_instructions:
+    - path: 'src/**/*.ts'
+      instructions: >-
+        Node.js 26 führt TypeScript per Type Stripping direkt aus: nur löschbare
+        Syntax (keine enum, namespace, Parameter-Properties), relative Imports
+        mit .ts-Endung. HTTP nur über fetch mit Timeout. Fehlermeldungen auf
+        Deutsch und für Vereine ohne Programmierkenntnisse verständlich. Lint
+        und Format übernehmen ESLint und Prettier, Sicherheitsfunde der
+        Security-Scan: diese nicht wiederholen.
+    - path: 'src/geofabrik.ts'
+      instructions: >-
+        Download mit MD5-Prüfung, osmium nur per execFile mit Argument-Array
+        (keine Shell). IDs müssen zu Overpass passen (node/way/relation + id),
+        sonst bricht der Vorjahresvergleich.
+    - path: 'src/impressum.ts'
+      instructions: >-
+        Fremde Websites: robots.txt, höchstens 8 parallel, Timeout, Antwortgröße
+        begrenzt, Zeitbudget. Regex-Änderungen an E-Mail-, Telefon- oder
+        Personen-Erkennung brauchen Testfälle, auch für Fehlgriffe.
+    - path: '{src/typen.ts,src/ausgabe.ts}'
+      instructions: >-
+        Spalten nur ergänzen, nie umbenennen: Nutzer haben alte Listen in data/.
+        CSV bleibt Semikolon mit BOM und Formelschutz.
+    - path: '{src/config.ts,ortskundig.schema.json}'
+      instructions: >-
+        Config-Prüfung und JSON-Schema müssen dieselben Einträge kennen (Test
+        in test/config.test.ts). Neue Optionen auch in der README erklären.
+    - path: 'action.yml'
+      instructions: >-
+        Öffentliche Schnittstelle: Inputs/Outputs umbenennen ist ein Breaking
+        Change. Inputs in run: nur über env: verwenden (Script-Injection).
+    - path: '.github/workflows/**'
+      instructions: >-
+        Minimale permissions, checkout ohne persist-credentials, Inputs nur über
+        env: in run: verwenden.
+    - path: '{README.md,AGENTS.md}'
+      instructions: >-
+        Dokumentation auf Deutsch. README für Vereine ohne Vorwissen, AGENTS.md
+        für Mitwirkende.
+
+  tools:
+    eslint:
+      enabled: true
+    biome:
+      enabled: false
+    oxc:
+      enabled: false
+    yamllint:
+      enabled: true
+    actionlint:
+      enabled: true
+    shellcheck:
+      enabled: true
+    markdownlint:
+      enabled: false
+    gitleaks:
+      enabled: true
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - 'AGENTS.md'
+  learnings:
+    scope: local

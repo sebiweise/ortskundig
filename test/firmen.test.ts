@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	elementeZuFirmen,
+	kategorie,
 	mischeErgaenzungen,
 	normalisiereEmail,
 	normalisiereOrt,
@@ -15,7 +16,7 @@ const cfg: Config = {
 	stadt: 'Langenfeld (Rheinland)',
 	stadtteile: [],
 	gebiet_datei: 'gebiet.geojson',
-	amenity: ['cafe', 'pub'],
+	amenity: ['cafe', 'pub', 'fuel'],
 	tourism: ['hotel'],
 	ausschluss_namen: ['Geldautomat'],
 	ausschluss_kategorien: ['office=government', 'healthcare=hospital'],
@@ -280,7 +281,10 @@ describe('Gebiet und Abfrage', () => {
 			filter: ['(area.gebiet)'],
 			beschreibung: ''
 		});
-		expect(q).toContain('nwr["name"]["amenity"~"^(cafe|pub)$"](area.gebiet);');
+		expect(q).toContain('nwr["name"]["amenity"~"^(cafe|pub|fuel)$"](area.gebiet);');
+		expect(q).toContain(
+			'nwr["name"][~"^(shop|craft|office|healthcare|industrial|company)$"~"."](area.gebiet);'
+		);
 		expect(q).toContain('nwr["addr:street"]["addr:housenumber"][!"name"](area.gebiet);');
 		expect(q.match(/out center tags;/g)).toHaveLength(2);
 	});
@@ -346,5 +350,22 @@ describe('sortiere (deutsch)', () => {
 			'Hauptstraße 10',
 			'Zeppelinstraße 1'
 		]);
+	});
+});
+
+describe('kategorie (gleicher Filter für Geofabrik und Overpass)', () => {
+	it.each([
+		[{ shop: 'bakery' }, 'shop=bakery'],
+		[{ craft: 'electrician', building: 'yes' }, 'craft=electrician'],
+		[{ amenity: 'cafe' }, 'amenity=cafe'],
+		[{ amenity: 'shelter' }, ''],
+		[{ amenity: 'school', building: 'school' }, ''],
+		[{ amenity: 'parking', building: 'commercial' }, 'building=commercial'],
+		[{ tourism: 'hotel' }, 'tourism=hotel'],
+		[{ tourism: 'information' }, ''],
+		[{ building: 'yes' }, ''],
+		[{ highway: 'bus_stop' }, '']
+	])('%o → „%s“', (tags, erwartet) => {
+		expect(kategorie(tags as Record<string, string>, cfg)).toBe(erwartet);
 	});
 });

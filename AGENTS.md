@@ -5,6 +5,7 @@ ortskundig erzeugt eine Firmenliste eines Ortes aus OpenStreetMap, angereichert 
 ## Stack
 
 - Node.js 26 führt die TypeScript-Dateien direkt aus (Type Stripping), es gibt keinen Build-Schritt. Deshalb nur löschbare TS-Syntax: keine `enum`, keine `namespace`, keine Parameter-Properties; relative Imports immer mit `.ts`-Endung (`erasableSyntaxOnly` prüft das). Die Action ruft `node $GITHUB_ACTION_PATH/src/cli.ts` auf – nie Code nach `node_modules` verschieben, dort strippt Node keine Typen.
+- Die Oberfläche des Workers (`worker/app/`) ist die Ausnahme: Vite baut sie (JSX, `@/`-Alias, eigene tsconfig), die Action `worker` baut sie beim Deploy. Nichts davon in `src/` importieren.
 - pnpm 12, Vitest, ESLint (`typescript-eslint` strict), Prettier (Tabs, einfache Anführungszeichen).
 - Laufzeit-Abhängigkeiten klein halten: `node-html-parser`, `csv-parse`/`csv-stringify`, `write-excel-file`. HTTP über `fetch`. Externe Programme nur `osmium` (installiert die Action).
 
@@ -14,6 +15,7 @@ ortskundig erzeugt eine Firmenliste eines Ortes aus OpenStreetMap, angereichert 
 pnpm install
 pnpm ortskundig --verzeichnis beispiel --ohne-impressum   # braucht osmium-tool und Netz
 pnpm ortskundig --input-json a.json --verzeichnis x       # Overpass-Antwort aus Datei (offline)
+pnpm app:dev                                              # Oberfläche des Workers mit Beispieldaten
 pnpm lint && pnpm typecheck && pnpm test
 ```
 
@@ -22,7 +24,10 @@ pnpm lint && pnpm typecheck && pnpm test
 ```
 action.yml           Composite Action: Node, osmium, Liste, Pull Request
 hochladen/action.yml Zweite Action: Liste nach R2/S3 hochladen, Link im PR, Prüfung auf Zugriffsschutz
-worker/index.ts      Worker: liefert R2-Dateien nur mit gültigem Access-JWT aus (RS256, iss, aud, exp), ohne Konfiguration 503
+worker/index.ts      Worker: Access-JWT prüfen (RS256, iss, aud, exp), ohne Konfiguration 503; dann /_/api/…, Dateien, Oberfläche
+worker/api-typen.ts  JSON-Typen von /_/api/… – gemeinsam für Worker und Oberfläche
+worker/app/          Oberfläche: Vite, React, Tailwind, shadcn/ui (components/ui), react-leaflet; pnpm app:dev / app:build
+worker/app/vorschau.ts Lokale Vorschau: daten() mit Dateien von der Platte (worker/app/beispiel = erfundene Daten)
 worker/github.ts     Quelle GitHub: App-JWT → Installations-Token (nur Lesen, nur dieses Repo), nur data/<jahr>/
 worker/action.yml    Dritte Action: Worker per wrangler deployen (workers.dev, Vorschau-Adressen aus)
 src/cli.ts           Ablauf, Argumente, Bericht; Geofabrik → Rückfall Overpass
@@ -46,6 +51,6 @@ beispiel/            Beispiel-Config (Bremerhaven) für den E2E-Workflow
 - Inputs und Outputs von `action.yml` sind öffentliche Schnittstelle: Umbenennen ist ein Breaking Change (neue Major-Version).
 - Server schonen: Geofabrik vor Overpass; Overpass eine Abfrage pro Lauf; Websites mit robots.txt, höchstens 8 parallel, Timeout 15 s, Budget 12 min. Unvollständige Overpass-Antworten (`remark`) nie als Liste durchgehen lassen.
 - Nur öffentliche Firmenangaben verarbeiten (OSM, Impressum). Keine weiteren Quellen für Personen.
-- Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen. Der Worker bleibt fail-closed: ohne gültiges Access-Token kein Inhalt, ohne Konfiguration 503; JWT-Prüfung nie lockern, Vorschau-Adressen bleiben aus. Die Quelle GitHub liefert nur Dateien aus `data/<jahr>/` mit bekannten Endungen aus, nie andere Repo-Dateien; der App-Schlüssel ist nur Worker-Secret.
+- Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen. Der Worker bleibt fail-closed: ohne gültiges Access-Token kein Inhalt, ohne Konfiguration 503; JWT-Prüfung nie lockern, Vorschau-Adressen bleiben aus. Die Oberfläche läuft als Assets nur über den Worker (`run_worker_first: true`) – nie Assets ohne Login ausliefern; im Browser keine Kontaktdaten aus Dateien als HTML einsetzen (React-Text, kein `dangerouslySetInnerHTML`). Die Quelle GitHub liefert nur Dateien aus `data/<jahr>/` mit bekannten Endungen aus, nie andere Repo-Dateien; der App-Schlüssel ist nur Worker-Secret.
 - Releases als SemVer-Tags (`v1.0.1` …); Nutzer binden Tags ein und bekommen Dependabot-PRs. Jede nutzerrelevante Änderung bekommt einen Eintrag unter „Unveröffentlicht“ in `CHANGELOG.md`. Version nur über den Workflow „Release vorbereiten“ anheben (package.json, CHANGELOG, README); „Release“ legt nach dem Merge Tag und Release an. `VERSION` in `src/agent.ts` liest package.json.
 - Commits nach Conventional Commits; `master` ändert sich nur per Pull Request (Squash).

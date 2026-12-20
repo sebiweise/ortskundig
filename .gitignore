@@ -2,3 +2,4 @@ node_modules/
 coverage/
 .env
 beispiel/data/
+worker/app/dist/

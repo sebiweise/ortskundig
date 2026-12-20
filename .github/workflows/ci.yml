@@ -43,9 +43,10 @@ jobs:
         run: pnpm test
 
       # Baut den Worker wie die Action „worker“, ohne zu deployen.
-      - name: Worker bauen (wrangler --dry-run)
+      - name: Worker bauen (Oberfläche + wrangler --dry-run)
         run: |
-          printf '{"name":"probe","main":"%s","compatibility_date":"2026-12-01","preview_urls":false,"r2_buckets":[{"binding":"LISTEN","bucket_name":"probe"}]}' \
-            "$GITHUB_WORKSPACE/worker/index.ts" > "$RUNNER_TEMP/wrangler.json"
+          pnpm app:build
+          printf '{"name":"probe","main":"%s","compatibility_date":"2026-12-01","preview_urls":false,"r2_buckets":[{"binding":"LISTEN","bucket_name":"probe"}],"assets":{"directory":"%s","binding":"ASSETS","run_worker_first":true,"html_handling":"none","not_found_handling":"none"}}' \
+            "$GITHUB_WORKSPACE/worker/index.ts" "$GITHUB_WORKSPACE/worker/app/dist" > "$RUNNER_TEMP/wrangler.json"
           pnpm exec wrangler deploy --dry-run --config "$RUNNER_TEMP/wrangler.json" --outdir "$RUNNER_TEMP/worker-build"
           ls -la "$RUNNER_TEMP/worker-build"

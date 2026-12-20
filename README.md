@@ -262,7 +262,8 @@ jobs:
 ```
 
 Die Adressen bleiben wie bei R2: `/<repo-name>/aktuell.xlsx` (immer die neueste Liste) und
-`/<repo-name>/<jahr>/<datei>`. Nach einem ortskundig-Update „Worker einrichten“ neu starten.
+`/<repo-name>/<jahr>/<datei>`. Nach einem ortskundig-Update „Worker einrichten“ neu starten – die
+Action baut dabei auch die Oberfläche (dauert etwa eine Minute länger).
 
 ### Aufbewahrung
 
@@ -388,6 +389,14 @@ pnpm ortskundig --verzeichnis ../mein-verein               # wie in der Action
 pnpm ortskundig --verzeichnis beispiel --ohne-impressum    # Beispiel: Bremerhaven
 pnpm ortskundig --quelle overpass                          # Overpass statt Geofabrik
 pnpm lint && pnpm typecheck && pnpm test
+```
+
+Oberfläche des Workers (React, Tailwind, shadcn/ui in `worker/app/`) mit Live-Vorschau unter
+http://localhost:5173 – mit erfundenen Beispieldaten oder einem echten Daten-Repo:
+
+```sh
+pnpm app:dev                                       # Beispieldaten aus worker/app/beispiel
+ORTSKUNDIG_DATEN=../mein-verein pnpm app:dev       # data/<jahr>/ eines Vereins-Repos
 ```
 
 ## Lizenz

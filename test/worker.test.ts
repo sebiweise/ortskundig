@@ -1,12 +1,11 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JahrDetails, Uebersicht } from '../worker/api-typen.ts';
+import { markdown } from '../worker/app/src/lib/markdown.ts';
 import worker, {
-	kartenseite,
 	type Env,
 	type R2Speicher,
 	leereSchluesselCache,
-	markdownZuHtml,
-	pruefeToken,
-	VERSION
+	pruefeToken
 } from '../worker/index.ts';
 
 const TEAM = 'verein.cloudflareaccess.com';
@@ -157,7 +156,28 @@ describe('Worker', () => {
 			};
 		}
 	};
-	const env: Env = { LISTEN: bucket, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+	const assets = {
+		fetch: vi.fn(async (req: Request) => {
+			const pfad = new URL(req.url).pathname;
+			if (pfad === '/_/app/index.html') {
+				return new Response('<!doctype html><div id="root"></div>', {
+					headers: { 'Content-Type': 'text/html; charset=utf-8' }
+				});
+			}
+			if (pfad === '/_/app/assets/index-abc.js') {
+				return new Response('js', { headers: { 'Content-Type': 'text/javascript' } });
+			}
+			return new Response('fehlt', { status: 404 });
+		})
+	};
+	const env: Env = { LISTEN: bucket, ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD, ASSETS: assets };
+	const api = async <T>(pfad: string) => {
+		const res = await worker.fetch(anfrage(pfad, await token(gueltig())), env);
+		expect(res.status).toBe(200);
+		expect(res.headers.get('Content-Type')).toContain('application/json');
+		expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+		return (await res.json()) as T;
+	};
 	const anfrage = (pfad: string, t?: string, method = 'GET') =>
 		new Request(`https://listen.verein.workers.dev${pfad}`, {
 			method,
@@ -193,14 +213,44 @@ describe('Worker', () => {
 		expect(res.headers.get('Content-Disposition')).toContain('Firmenliste%202026.xlsx');
 	});
 
-	it('zeigt eine Übersicht und meldet fehlende Dateien', async () => {
+	it('liefert die Oberfläche für Seitenadressen aus, mit strenger CSP', async () => {
 		const t = await token(gueltig());
-		const uebersicht = await worker.fetch(anfrage('/', t), env);
-		expect(uebersicht.headers.get('Content-Type')).toContain('text/html');
-		const html = await uebersicht.text();
-		expect(html).toContain('href="/haussammlung/2026/Firmenliste%202026.xlsx"');
-		expect(html).toContain('kassierer@verein.de');
+		for (const pfad of [
+			'/',
+			'/_/jahr/haussammlung/2026',
+			'/_/karte/haussammlung/2026',
+			'/haussammlung/'
+		]) {
+			const res = await worker.fetch(anfrage(pfad, t), env);
+			expect(res.status).toBe(200);
+			expect(await res.text()).toContain('<div id="root">');
+			const csp = res.headers.get('Content-Security-Policy') ?? '';
+			expect(csp).toContain("script-src 'self'");
+			expect(csp).toContain("connect-src 'self'");
+			expect(csp).toContain("frame-ancestors 'none'");
+			expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+		}
+		const js = await worker.fetch(anfrage('/_/app/assets/index-abc.js', t), env);
+		expect(await js.text()).toBe('js');
+		expect(js.headers.get('Cache-Control')).toContain('private');
+		expect((await worker.fetch(anfrage('/_/app/gibt-es-nicht.js', t), env)).status).toBe(404);
 		expect((await worker.fetch(anfrage('/gibt/es/nicht.xlsx', t), env)).status).toBe(404);
+		expect((await worker.fetch(anfrage('/_/sonstwas', t), env)).status).toBe(404);
+	});
+
+	it('liefert die Oberfläche nur mit Login aus und meldet fehlende Assets', async () => {
+		assets.fetch.mockClear();
+		for (const pfad of [
+			'/',
+			'/_/app/index.html',
+			'/_/app/assets/index-abc.js',
+			'/_/api/uebersicht'
+		]) {
+			expect((await worker.fetch(anfrage(pfad), env)).status).toBe(403);
+		}
+		expect(assets.fetch).not.toHaveBeenCalled();
+		const ohneAssets: Env = { ...env, ASSETS: undefined };
+		expect((await worker.fetch(anfrage('/', await token(gueltig())), ohneAssets)).status).toBe(503);
 	});
 
 	it('antwortet auf kaputte Adressen mit 400 statt abzustürzen', async () => {
@@ -222,29 +272,27 @@ describe('Worker', () => {
 		expect(res.status).toBe(503);
 	});
 
-	it('gruppiert die Übersicht nach Jahren mit Kennzahlen und Karte', async () => {
-		const html = await (await worker.fetch(anfrage('/', await token(gueltig())), env)).text();
-		expect(html.indexOf('Firmenliste 2026')).toBeLessThan(html.indexOf('haussammlung 2025'));
-		expect(html).toContain('<b>608</b> Firmen');
-		expect(html).toContain('Richrath: 300');
-		expect(html).toContain('href="/_/karte/haussammlung/2026"');
-		expect(html).toContain('href="/haussammlung/aktuell.xlsx"');
-	});
-
-	it('zeigt die Karte mit Nonce und eingeschränkter CSP', async () => {
-		const res = await worker.fetch(
-			anfrage('/_/karte/haussammlung/2026', await token(gueltig())),
-			env
-		);
-		const csp = res.headers.get('Content-Security-Policy') ?? '';
-		const nonce = /'nonce-([a-f0-9]+)'/.exec(csp)?.[1];
-		expect(nonce).toBeTruthy();
-		expect(await res.text()).toContain(`<script nonce="${nonce}">`);
-		expect(csp).toContain("connect-src 'self'");
-		expect((await worker.fetch(anfrage('/_/karte/x', await token(gueltig())), env)).status).toBe(
-			404
-		);
-		expect((await worker.fetch(anfrage('/_/karte/haussammlung/2026'), env)).status).toBe(403);
+	it('gruppiert die Übersicht nach Jahren mit Kennzahlen, Dateien und Karte', async () => {
+		const u = await api<Uebersicht>('/_/api/uebersicht');
+		expect(u.email).toBe('kassierer@verein.de');
+		expect(u.jahrgaenge.map((j) => j.titel)).toEqual(['Firmenliste 2026', 'haussammlung 2025']);
+		const [j2026] = u.jahrgaenge;
+		expect(j2026.lauf?.firmen).toBe(608);
+		expect(j2026.lauf?.bezirke).toEqual({ Richrath: 300 });
+		expect(j2026.karte).toBe(true);
+		expect(j2026.bezirke).toBe(true);
+		expect(j2026.erstellt).toBe('2026-12-20T17:00:00Z');
+		// Nur Downloads: keine Kartendaten, kein lauf.json.
+		expect(j2026.dateien.map((d) => d.art)).toEqual(['Excel-Liste', 'Bericht']);
+		expect(u.weitere.map((d) => d.key)).toEqual(['haussammlung/aktuell.xlsx']);
+		// Unterordner: nur dessen Inhalt; Präfix ohne Schrägstrich am Ende gibt es nicht.
+		expect(
+			(await api<Uebersicht>('/_/api/uebersicht?praefix=haussammlung%2F2025%2F')).jahrgaenge
+		).toHaveLength(1);
+		expect(
+			(await worker.fetch(anfrage('/_/api/uebersicht?praefix=haus', await token(gueltig())), env))
+				.status
+		).toBe(404);
 	});
 
 	it('liefert ohne Quelle nichts aus und meldet Ausfälle der Quelle mit 502', async () => {
@@ -258,29 +306,11 @@ describe('Worker', () => {
 				list: () => Promise.reject(new Error('weg'))
 			}
 		};
-		expect((await worker.fetch(anfrage('/', t), kaputt)).status).toBe(502);
+		expect((await worker.fetch(anfrage('/_/api/uebersicht', t), kaputt)).status).toBe(502);
 		expect((await worker.fetch(anfrage('/x/aktuell.xlsx', t), kaputt)).status).toBe(502);
 	});
 
-	it('zeigt die Version im Footer', async () => {
-		const html = await kartenseite('haussammlung', '2026').text();
-		expect(VERSION).toMatch(/^\d+\.\d+\.\d+/);
-		expect(html).toContain('>v' + VERSION + '</a>');
-	});
-
-	it('baut ein gültiges Kartenskript mit Bezirken und grauer Abdeckung', async () => {
-		const html = await kartenseite('haussammlung', '2026').text();
-		const skript = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
-		expect(() => new Function(skript)).not.toThrow();
-		expect(skript).toContain('Außerhalb grau');
-		expect(html).toContain('data-bezirke="/haussammlung/2026/bezirke.geojson"');
-		expect(html).toContain('href="/_/jahr/haussammlung/2026"');
-	});
-
-	it('verlinkt die Jahresseite und bietet den Bericht weiter zum Download an', async () => {
-		const html = await (await worker.fetch(anfrage('/', await token(gueltig())), env)).text();
-		expect(html).toContain('href="/_/jahr/haussammlung/2026"');
-		expect(html).toContain('href="/haussammlung/2026/bericht.md"');
+	it('bietet den Bericht weiter zum Download an', async () => {
 		const datei = await worker.fetch(
 			anfrage('/haussammlung/2026/bericht.md', await token(gueltig())),
 			env
@@ -288,28 +318,16 @@ describe('Worker', () => {
 		expect(datei.headers.get('Content-Disposition')).toContain('attachment');
 	});
 
-	it('zeigt den Bericht als Jahresseite, maskiert HTML und schützt sie wie alles andere', async () => {
+	it('liefert ein Jahr mit Bericht als Text, ohne erste Überschrift', async () => {
 		const t = await token(gueltig());
-		const res = await worker.fetch(anfrage('/_/jahr/haussammlung/2026', t), env);
-		expect(res.status).toBe(200);
-		expect(res.headers.get('Content-Type')).toContain('text/html');
-		expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-		expect(res.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
-		const html = await res.text();
-		expect(html).toContain('<h1>Firmenliste 2026</h1>');
-		expect(html).toContain('<li>Firmen gesamt: <strong>608</strong></li>');
-		expect(html).toContain('<code>data/2026/</code>');
-		expect(html).not.toContain('<script>');
-		expect(html).toContain('href="/haussammlung/2026/bericht.md"');
-		expect(html).toContain('href="/haussammlung/2026/Firmenliste%202026.xlsx"');
-		expect(html).toContain('href="/_/karte/haussammlung/2026"');
-		// Kartendaten sind keine Downloads.
-		expect(html).not.toContain('.geojson');
-		// Ohne Bericht: Kennzahlen statt Text; unbekanntes Jahr: 404; ohne Login: 403.
-		const ohne = await (await worker.fetch(anfrage('/_/jahr/haussammlung/2025', t), env)).text();
-		expect(ohne).toContain('keinen Bericht');
-		expect((await worker.fetch(anfrage('/_/jahr/haussammlung/1999', t), env)).status).toBe(404);
-		expect((await worker.fetch(anfrage('/_/jahr/haussammlung/2026'), env)).status).toBe(403);
+		const j = await api<JahrDetails>('/_/api/jahr/haussammlung/2026');
+		expect(j.titel).toBe('Firmenliste 2026');
+		expect(j.bericht?.trimStart().startsWith('- Firmen gesamt')).toBe(true);
+		expect(j.dateien.map((d) => d.key)).toContain('haussammlung/2026/Firmenliste 2026.xlsx');
+		const ohne = await api<JahrDetails>('/_/api/jahr/haussammlung/2025');
+		expect(ohne.bericht).toBeUndefined();
+		expect((await worker.fetch(anfrage('/_/api/jahr/haussammlung/1999', t), env)).status).toBe(404);
+		expect((await worker.fetch(anfrage('/_/api/jahr/haussammlung/2026'), env)).status).toBe(403);
 	});
 
 	it('erlaubt nur Lesen', async () => {
@@ -319,16 +337,29 @@ describe('Worker', () => {
 	});
 });
 
-describe('markdownZuHtml', () => {
+describe('markdown (Bericht)', () => {
 	it('kennt Überschriften, Listen, Absätze, fett und code', () => {
-		expect(markdownZuHtml('### Neu\n- A – B 1\n- **C**\n\nText\nweiter `x`')).toBe(
-			'<h3>Neu</h3>\n<ul><li>A – B 1</li><li><strong>C</strong></li></ul>\n<p>Text weiter <code>x</code></p>'
-		);
+		expect(markdown('### Neu\n- A – B 1\n- **C**\n\nText\nweiter `x`')).toEqual([
+			{ art: 'ueberschrift', ebene: 3, inhalt: [{ art: 'text', text: 'Neu' }] },
+			{
+				art: 'liste',
+				punkte: [[{ art: 'text', text: 'A – B 1' }], [{ art: 'fett', text: 'C' }]]
+			},
+			{
+				art: 'absatz',
+				inhalt: [
+					{ art: 'text', text: 'Text weiter ' },
+					{ art: 'code', text: 'x' }
+				]
+			}
+		]);
 	});
 
-	it('lässt kein HTML und keine Links durch', () => {
-		const aus = markdownZuHtml('- <img src=x onerror=alert(1)> [a](javascript:alert(1)) `<b>`');
-		expect(aus).not.toMatch(/<img|<b>|href/);
-		expect(aus).toContain('&#60;img');
+	it('liefert HTML und Links nur als Text', () => {
+		const [liste] = markdown('- <img src=x onerror=alert(1)> [a](javascript:alert(1))');
+		expect(liste).toEqual({
+			art: 'liste',
+			punkte: [[{ art: 'text', text: '<img src=x onerror=alert(1)> [a](javascript:alert(1))' }]]
+		});
 	});
 });

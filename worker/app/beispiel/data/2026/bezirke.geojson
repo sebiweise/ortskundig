@@ -1,0 +1,94 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "bezirk": "Nord"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.57,
+       53.549
+      ],
+      [
+       8.595,
+       53.549
+      ],
+      [
+       8.595,
+       53.56
+      ],
+      [
+       8.57,
+       53.56
+      ],
+      [
+       8.57,
+       53.549
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bezirk": "Mitte"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.568,
+       53.541
+      ],
+      [
+       8.586,
+       53.541
+      ],
+      [
+       8.586,
+       53.549
+      ],
+      [
+       8.568,
+       53.549
+      ],
+      [
+       8.568,
+       53.541
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "bezirk": "Süd"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      8.572,
+      53.54
+     ],
+     [
+      8.578,
+      53.537
+     ],
+     [
+      8.586,
+      53.533
+     ]
+    ]
+   }
+  }
+ ]
+}

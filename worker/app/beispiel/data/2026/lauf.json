@@ -1,0 +1,15 @@
+{
+ "titel": "Firmenliste",
+ "jahr": 2026,
+ "erstellt": "2026-12-20T17:00:00Z",
+ "firmen": 6,
+ "neu": 2,
+ "weggefallen": 1,
+ "mit_email": 4,
+ "prioritaet_a": 2,
+ "bezirke": {
+  "Nord": 2,
+  "Mitte": 2,
+  "Süd": 2
+ }
+}

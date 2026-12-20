@@ -34,18 +34,54 @@ export interface Feature {
 }
 
 /** Lädt `<auszug>-latest.osm.pbf` und prüft die MD5-Summe, die Geofabrik daneben ablegt. */
-export async function ladeAuszug(auszug: string, ziel: string): Promise<void> {
+/** Fehler, bei dem ein neuer Versuch nichts bringt (z. B. Auszug gibt es nicht). */
+class EndgueltigerFehler extends Error {}
+
+/** Netzwerkfehler lesbar machen: „fetch failed“ verschweigt die eigentliche Ursache. */
+export function fehlerText(e: unknown): string {
+	const err = e as Error & { cause?: { code?: string; message?: string } };
+	const ursache = err.cause?.code ?? err.cause?.message;
+	return ursache ? `${err.message} (${ursache})` : err.message;
+}
+
+/**
+ * Wiederholt bei vorübergehenden Fehlern (Verbindungsabbruch, Zeitüberschreitung, HTTP 5xx,
+ * falsche Prüfsumme) mit Pause; bei endgültigen Fehlern sofort Schluss.
+ */
+export async function mitWiederholung<T>(
+	aufgabe: () => Promise<T>,
+	pausen: number[] = [15_000, 60_000],
+	warte: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<T> {
+	for (let versuch = 0; ; versuch++) {
+		try {
+			return await aufgabe();
+		} catch (e) {
+			if (e instanceof EndgueltigerFehler || versuch >= pausen.length) throw e;
+			console.log(`  Geofabrik: ${fehlerText(e)} – neuer Versuch in ${pausen[versuch] / 1000} s`);
+			await warte(pausen[versuch]);
+		}
+	}
+}
+
+export async function ladeAuszug(auszug: string, ziel: string, pausen?: number[]): Promise<void> {
+	await mitWiederholung(() => ladeAuszugEinmal(auszug, ziel), pausen);
+}
+
+async function ladeAuszugEinmal(auszug: string, ziel: string): Promise<void> {
 	const url = `${GEOFABRIK}/${auszug}-latest.osm.pbf`;
 	const kopf = { 'User-Agent': userAgent() };
 	const md5Antwort = await fetch(`${url}.md5`, {
 		headers: kopf,
 		signal: AbortSignal.timeout(30_000)
 	});
-	if (!md5Antwort.ok) {
-		throw new Error(
+	if (md5Antwort.status === 404) {
+		throw new EndgueltigerFehler(
 			`Geofabrik-Auszug „${auszug}“ nicht gefunden (HTTP ${md5Antwort.status}): ${url}`
 		);
 	}
+	if (!md5Antwort.ok)
+		throw new Error(`Prüfsumme nicht abrufbar (HTTP ${md5Antwort.status}): ${url}.md5`);
 	const erwartet = (await md5Antwort.text()).trim().split(/\s+/)[0];
 
 	const res = await fetch(url, { headers: kopf, signal: AbortSignal.timeout(15 * 60_000) });

@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Geofabrik:** Download wird bei Verbindungsabbruch, Zeitüberschreitung oder falscher Prüfsumme zweimal wiederholt, bevor auf Overpass ausgewichen wird; Fehlermeldungen nennen die Ursache.
+
 - **Serienbrief:** `serienbrief.csv` für den Seriendruck in Word mit neutraler Anrede, Dankessatz für Spender und optionaler Spalte `briefanrede` in `ergaenzungen.csv`.
 - **Telefonnummern** einheitlich (`+49 2173 123456`).
 - **worker:** Startseite nach Jahren gruppiert mit Erstellungsdatum und Kennzahlen (`lauf.json`), Karte der Firmen (`karte.geojson`, ohne Kontaktdaten).

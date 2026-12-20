@@ -35,7 +35,7 @@ import { SERIENBRIEF_FELDER, serienbrief } from './serienbrief.ts';
 import { normalisiereTelefon } from './telefon.ts';
 import { ladeConfig } from './config.ts';
 import { elementeZuFirmen, mischeErgaenzungen, sortiere } from './firmen.ts';
-import { osmAusGeofabrik } from './geofabrik.ts';
+import { fehlerText, osmAusGeofabrik } from './geofabrik.ts';
 import { anredeName, liesAlle, wendeImpressumAn } from './impressum.ts';
 import { baueQuery, bestimmeGebiet, overpass } from './overpass.ts';
 import type { Config, Firma, OsmElement } from './typen.ts';
@@ -67,7 +67,7 @@ async function ladeOsm(
 		return await osmAusGeofabrik(cfg, verzeichnis, arbeitsordner);
 	} catch (e) {
 		if (quelle === 'geofabrik') throw e;
-		console.error(`Geofabrik fehlgeschlagen: ${(e as Error).message}
+		console.error(`Geofabrik fehlgeschlagen: ${fehlerText(e)}
 → Versuche Overpass.`);
 		return ausOverpass(cfg, verzeichnis);
 	} finally {

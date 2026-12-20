@@ -8,6 +8,7 @@ export const FELDER = [
 	'hausnummer',
 	'plz',
 	'ort',
+	'bezirk',
 	'kontaktperson',
 	'anrede_name',
 	'kontakt_quelle',
@@ -18,6 +19,7 @@ export const FELDER = [
 	'impressum_status',
 	'ansprechpartner',
 	'notiz',
+	'gespendet_zuletzt',
 	'quelle',
 	'osm_id',
 	'osm_link',
@@ -52,6 +54,8 @@ export interface Config {
 	impressum: boolean;
 	/** Überschrift im Bericht, z. B. „Firmenliste Haussammlung“. */
 	titel: string;
+	/** Sammelbezirke: Bezirk → Straßen (optional mit Hausnummernbereich, z. B. "Hauptstraße 1-99"). */
+	bezirke: Record<string, string[]>;
 }
 
 /** Ein Element aus der Overpass-Antwort (`out center tags`). */

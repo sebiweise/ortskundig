@@ -5,6 +5,9 @@
 
 ## Unveröffentlicht
 
+- **Sammelbezirke:** Neue Option `bezirke` in `ortskundig.json` (Straßen, optional mit Hausnummernbereich). Ein Excel-Blatt je Bezirk in Laufreihenfolge, neue Spalte `bezirk`, Bericht mit Straßen ohne Bezirk.
+- **Rücklauf:** Spalten `gespendet_<jahr>` in `ergaenzungen.csv`. Treue Spender (Spende in den beiden Vorjahren) bekommen Priorität A, neue Spalte `gespendet_zuletzt`, Bericht mit Spendern, Quote und Summe je Jahr.
+
 ## v1.2.1 – 2026-12-20
 
 - **hochladen:** Der Link-Kommentar kommt nur noch nach einem Merge in den PR. Bei einem Start von Hand stehen die Links nur in der Zusammenfassung des Laufs.

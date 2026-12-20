@@ -20,6 +20,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { setzeKontakt } from './agent.ts';
+import { blattName, nachLaufweg, ordneBezirke } from './bezirke.ts';
+import { type Rueckblick, rueckblick } from './ruecklauf.ts';
 import { leseCsv, schreibeCsv, schreibeXlsx, vergleiche, vorjahr } from './ausgabe.ts';
 import { ladeConfig } from './config.ts';
 import { elementeZuFirmen, mischeErgaenzungen, sortiere } from './firmen.ts';
@@ -96,11 +98,8 @@ async function main(): Promise<void> {
 	console.log(`${osmDaten.elements.length} OSM-Objekte im Gebiet`);
 
 	const osm = elementeZuFirmen(osmDaten.elements, cfg);
-	const gemischt = mischeErgaenzungen(
-		osm.firmen,
-		leseCsv(path.join(verzeichnis, 'ergaenzungen.csv')),
-		cfg.ort
-	);
+	const ergaenzungen = leseCsv(path.join(verzeichnis, 'ergaenzungen.csv'));
+	const gemischt = mischeErgaenzungen(osm.firmen, ergaenzungen, cfg.ort, jahr);
 	let firmen = gemischt.firmen;
 	if (!firmen.length) throw new Error('Keine Firmen gefunden – Gebiet prüfen.');
 	if (cfg.impressum && !values['ohne-impressum'] && !values['input-json'])
@@ -108,6 +107,8 @@ async function main(): Promise<void> {
 	for (const f of firmen) f.kontakt_quelle ||= f.email || f.telefon ? 'OSM' : '';
 	for (const f of firmen) f.anrede_name ||= anredeName(f.kontaktperson);
 	firmen = sortiere(firmen);
+	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke);
+	const mitBezirken = Object.keys(cfg.bezirke).length > 0;
 
 	const vj = vorjahr(data, jahr);
 	const { neu, weg } = vergleiche(firmen, vj.firmen, vj.jahr !== undefined);
@@ -117,14 +118,19 @@ async function main(): Promise<void> {
 	schreibeCsv(path.join(ziel, 'firmen.csv'), firmen);
 	schreibeCsv(path.join(ziel, 'neu.csv'), neu);
 	schreibeCsv(path.join(ziel, 'weggefallen.csv'), weg);
-	await schreibeXlsx(path.join(ziel, `${cfg.titel} ${jahr}.xlsx`), {
-		Alle: firmen,
-		Neu: neu,
-		Weggefallen: weg
-	});
+	const blaetter: Record<string, Firma[]> = { Alle: firmen, Neu: neu, Weggefallen: weg };
+	if (mitBezirken) {
+		const vergeben = new Set(Object.keys(blaetter).map((k) => k.toLowerCase()));
+		for (const b of Object.keys(cfg.bezirke)) {
+			blaetter[blattName(b, vergeben)] = nachLaufweg(firmen.filter((f) => f.bezirk === b));
+		}
+		const ohne = firmen.filter((f) => !f.bezirk);
+		if (ohne.length) blaetter[blattName('Ohne Bezirk', vergeben)] = nachLaufweg(ohne);
+	}
+	await schreibeXlsx(path.join(ziel, `${cfg.titel} ${jahr}.xlsx`), blaetter);
 
 	const anzahl = (pred: (f: Firma) => boolean) => firmen.filter(pred).length;
-	const zeile = (f: Firma) => `- ${f.name} – ${f.strasse} ${f.hausnummer}`.trimEnd();
+	const zeile = (f: Firma) => `- ${f.name} – ${f.strasse ?? ''} ${f.hausnummer ?? ''}`.trimEnd();
 	const bericht = [
 		`## ${cfg.titel} ${jahr}`,
 		'',
@@ -136,6 +142,12 @@ async function main(): Promise<void> {
 		`- Bereinigt: ${osm.statistik.dublettenZusammengefuehrt} Dubletten zusammengeführt, ${osm.statistik.adressenErgaenzt} Adressen und ${osm.statistik.plzErgaenzt} PLZ ergänzt`,
 		'',
 		`Dateien: \`data/${jahr}/\``,
+		...berichtBezirke(firmen, cfg.bezirke, ohneBezirkStrassen),
+		...berichtRuecklauf(
+			rueckblick(ergaenzungen),
+			data,
+			anzahl((f) => f.prioritaet === 'A' && !!f.gespendet_zuletzt)
+		),
 		...(neu.length ? ['', '### Neu', ...neu.slice(0, 50).map(zeile)] : []),
 		...(weg.length ? ['', '### Weggefallen', ...weg.slice(0, 50).map(zeile)] : []),
 		...(gemischt.verwaist.length
@@ -154,6 +166,51 @@ async function main(): Promise<void> {
 	if (process.env.GITHUB_STEP_SUMMARY)
 		appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${bericht}\n`);
 	writeFileSync(path.join(ziel, 'bericht.md'), `${bericht}\n`);
+}
+
+function berichtBezirke(
+	firmen: Firma[],
+	bezirke: Record<string, string[]>,
+	offen: string[]
+): string[] {
+	const namen = Object.keys(bezirke);
+	if (!namen.length) return [];
+	const zahl = (b: string) => firmen.filter((f) => f.bezirk === b).length;
+	return [
+		'',
+		'### Sammelbezirke',
+		'',
+		...namen.map((b) => `- ${b}: ${zahl(b)}`),
+		`- Ohne Bezirk: ${firmen.filter((f) => !f.bezirk).length}`,
+		...(offen.length
+			? [
+					'',
+					`Diese Straßen gehören zu keinem Bezirk (in \`ortskundig.json\` unter \`bezirke\` ergänzen): ${offen.slice(0, 60).join(', ')}${offen.length > 60 ? ' …' : ''}`
+				]
+			: [])
+	];
+}
+
+const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
+
+function berichtRuecklauf(jahre: Rueckblick[], data: string, treue: number): string[] {
+	if (!jahre.length) return [];
+	return [
+		'',
+		'### Rücklauf',
+		'',
+		...jahre.slice(0, 5).map((r) => {
+			const liste = leseCsv(path.join(data, String(r.jahr), 'firmen.csv')).length;
+			const quote = liste
+				? ` von ${liste} Firmen (${Math.round((r.spender / liste) * 100)} %)`
+				: '';
+			const summe = r.mitBetrag
+				? `, Summe ${euro.format(r.summe)} (${r.mitBetrag} mit Betrag)`
+				: '';
+			return `- ${r.jahr}: ${r.spender} Spender${quote}${summe}`;
+		}),
+		`- Priorität A wegen Spende in den letzten zwei Jahren: ${treue}`
+	];
 }
 
 main().catch((e: unknown) => {

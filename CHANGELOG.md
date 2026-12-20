@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.7.3 – 2026-12-20
+
 - **worker:** Karte mit Bezirksflächen lädt wieder – vorher brach sie mit „Kartendaten nicht ladbar (Cannot read properties of undefined (reading 'min'))“ ab.
 
 ## v1.7.2 – 2026-12-20

@@ -176,7 +176,8 @@ einer kostenlosen Adresse wie `https://<name>.<konto>.workers.dev`, nur mit Logi
 E-Mail-Code. Der Worker prüft das Login-Token von Cloudflare Access selbst (Signatur, Anwendung,
 Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine Startseite mit
 einer Karte je Jahr: Erstellungsdatum, Kennzahlen, Excel, Serienbrief, Bericht und eine **Karte**
-der Firmen (OpenStreetMap, Farbe nach Priorität; ohne Kontaktdaten).
+der Firmen (OpenStreetMap; ohne Kontaktdaten). Mit Bezirkskarte zeigt sie auch die Sammelbezirke mit
+Namen, färbt die Firmen nach Bezirk oder Priorität und graut alles außerhalb der Bezirke aus.
 
 Woher der Worker die Listen nimmt:
 

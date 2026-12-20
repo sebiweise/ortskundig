@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.4.0 – 2026-12-20
+
 - **worker:** Listen direkt aus dem Repo statt aus R2 – über eine GitHub-App mit „Contents: Read-only“ (Inputs `github-app-id`, `github-app-schluessel`, `github-repo`, `github-ref`, `verzeichnis`). Ausgeliefert wird nur `data/<jahr>/`. `bucket` ist jetzt optional. Fällt die Quelle aus, antwortet der Worker mit 502.
 
 ## v1.3.0 – 2026-12-20

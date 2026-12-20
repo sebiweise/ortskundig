@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.6.0 – 2026-12-20
+
 - **Bezirkskarte:** Flächen gelten jetzt unabhängig von der Straßenliste – alles, was darin liegt, gehört zum Bezirk (z. B. Gewerbegebiete). Linien an gelisteten Straßen gehen vor.
 
 ## v1.5.0 – 2026-12-20

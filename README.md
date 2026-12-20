@@ -65,7 +65,7 @@ Spalten u. a.: `prioritaet`, `name`, `kette`, `kategorie`, Adresse, `kontaktpers
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.0.1
+         - uses: sebiweise/ortskundig@v1.1.0
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
@@ -86,6 +86,75 @@ Tipp: Mit einem Dependabot-Eintrag für `github-actions` bekommt ihr neue ortsku
 | `workflows-starten` | –                 | z. B. `ci.yml security.yml`: für den PR-Branch starten (PRs von Actions lösen keine aus) |
 
 Outputs: `jahr`, `verzeichnis` (Ordner der Liste), `pull-request` (URL).
+
+## Liste teilen (Cloudflare R2, Login per E-Mail-Code)
+
+Wer kein GitHub-Konto hat, bekommt die Liste über einen Link. Die zweite Action
+`sebiweise/ortskundig/hochladen` lädt nach dem Merge die Excel-Datei in einen
+[Cloudflare-R2](https://developers.cloudflare.com/r2/)-Bucket und schreibt die Links in den Pull Request:
+
+- `…/<pfad>/aktuell.xlsx` – bleibt jedes Jahr gleich, einmal verteilen reicht
+- `…/<pfad>/<jahr>/<titel> <jahr>.xlsx` – die Liste eines bestimmten Jahres
+
+Die Liste enthält Kontaktpersonen. Sie gehört deshalb **hinter einen Login**: Mit
+[Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/) öffnen nur
+freigegebene E-Mail-Adressen den Link, per Einmal-Code ohne Passwort. Die Action prüft nach jedem
+Upload, ob die Datei ohne Login abrufbar ist, und **bricht dann mit Fehler ab**.
+
+### Einmal einrichten (Cloudflare-Dashboard)
+
+1. **R2 → Bucket anlegen**, z. B. `vereinslisten`. Öffentlicher Zugriff über `r2.dev` bleibt **aus**.
+2. **Bucket → Settings → Custom Domains → Connect Domain**, z. B. `listen.example.org`
+   (die Domain muss bei Cloudflare liegen).
+3. **Zero Trust → Access → Applications → Add → Self-hosted**: Domain `listen.example.org`,
+   Policy „Allow“ mit den E-Mail-Adressen (oder `@verein.de`) der Berechtigten.
+   Login-Methode „One-time PIN“.
+4. **R2 → Manage API tokens → Create**: „Object Read & Write“, nur für diesen Bucket.
+   Notieren: Access Key ID, Secret Access Key, und die Konto-ID (rechts in der R2-Übersicht).
+5. Im Repo unter **Settings → Secrets and variables → Actions**:
+   - Secrets `R2_ZUGRIFFSSCHLUESSEL_ID` und `R2_GEHEIMER_ZUGRIFFSSCHLUESSEL`
+   - Variablen `R2_KONTO_ID`, `R2_BUCKET` und `LISTEN_URL` (z. B. `https://listen.example.org`)
+
+### Workflow
+
+`.github/workflows/teilen.yml`:
+
+```yaml
+name: Liste teilen
+on:
+  push:
+    branches: [main]
+    paths: ['data/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  teilen:
+    runs-on: ubuntu-latest
+    if: vars.R2_BUCKET != ''
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sebiweise/ortskundig/hochladen@v1.1.0
+        with:
+          konto-id: ${{ vars.R2_KONTO_ID }}
+          zugriffsschluessel-id: ${{ secrets.R2_ZUGRIFFSSCHLUESSEL_ID }}
+          geheimer-zugriffsschluessel: ${{ secrets.R2_GEHEIMER_ZUGRIFFSSCHLUESSEL }}
+          bucket: ${{ vars.R2_BUCKET }}
+          url: ${{ vars.LISTEN_URL }}
+```
+
+| Input                    | Standard  | Bedeutung                                                 |
+| ------------------------ | --------- | --------------------------------------------------------- |
+| `verzeichnis`            | `.`       | Ordner mit `data/`                                        |
+| `jahr`                   | neuestes  | Jahr der Liste                                            |
+| `pfad`                   | Repo-Name | Ordner im Bucket (mehrere Vereine/Listen in einem Bucket) |
+| `url`                    | –         | Adresse der Domain hinter Access; leer = nur hochladen    |
+| `zugriffsschutz-pruefen` | `true`    | Abbruch, wenn die Liste ohne Login abrufbar ist           |
+| `pr-kommentar`           | `true`    | Links als Kommentar in den gemergten PR                   |
+| `endpunkt`               | R2        | anderer S3-kompatibler Speicher                           |
+
+Outputs: `link` (aktuelle Liste), `link-jahr`.
 
 ## Gebiet
 

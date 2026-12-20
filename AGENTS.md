@@ -21,6 +21,7 @@ pnpm lint && pnpm typecheck && pnpm test
 
 ```
 action.yml           Composite Action: Node, osmium, Liste, Pull Request
+hochladen/action.yml Zweite Action: Liste nach R2/S3 hochladen, Link im PR, Prüfung auf Zugriffsschutz
 src/cli.ts           Ablauf, Argumente, Bericht; Geofabrik → Rückfall Overpass
 src/geofabrik.ts     Auszug laden (MD5), Gebiet aus Grenzen, osmium extract/tags-filter/export
 src/overpass.ts      Gebiet und Abfrage für Overpass, Server-Fallback, remark-Prüfung
@@ -41,5 +42,6 @@ beispiel/            Beispiel-Config (Bremerhaven) für den E2E-Workflow
 - Inputs und Outputs von `action.yml` sind öffentliche Schnittstelle: Umbenennen ist ein Breaking Change (neue Major-Version).
 - Server schonen: Geofabrik vor Overpass; Overpass eine Abfrage pro Lauf; Websites mit robots.txt, höchstens 8 parallel, Timeout 15 s, Budget 12 min. Unvollständige Overpass-Antworten (`remark`) nie als Liste durchgehen lassen.
 - Nur öffentliche Firmenangaben verarbeiten (OSM, Impressum). Keine weiteren Quellen für Personen.
+- Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen.
 - Releases als SemVer-Tags (`v1.0.1` …) und `VERSION` in `src/agent.ts` sowie `package.json` mitziehen; Nutzer binden Tags ein und bekommen Dependabot-PRs.
 - Commits nach Conventional Commits; `master` ändert sich nur per Pull Request (Squash).

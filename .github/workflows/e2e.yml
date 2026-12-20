@@ -46,3 +46,103 @@ jobs:
           test -s "$ORDNER/Firmenliste Beispiel ${JAHR}.xlsx"
           grep -q "Geofabrik europe/germany/bremen" "$ORDNER/bericht.md"
           [ "$anzahl" -gt 300 ] || { echo "::error::Zu wenige Firmen ($anzahl) – Auszug oder Filter prüfen."; exit 1; }
+
+  hochladen:
+    name: E2E (Hochladen, S3-Testserver)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # moto: S3-kompatibler Testserver. Dazu ein Server, der wie Cloudflare Access
+      # ohne Login auf die Anmeldeseite umleitet (302), und einer, der die Liste
+      # ohne Login ausliefert (200).
+      - name: Testserver starten und Testdaten anlegen
+        run: |
+          pip install --quiet "moto[server]==5.2.7"
+          moto_server -p 9000 > /dev/null 2>&1 &
+          python3 - > /dev/null 2>&1 <<'PY' &
+          import http.server, threading
+          class Access(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(302); self.send_header("Location", "https://example.cloudflareaccess.com/login"); self.end_headers()
+          class Offen(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200); self.end_headers(); self.wfile.write(b"neu")
+          threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 8001), Access).serve_forever).start()
+          http.server.HTTPServer(("127.0.0.1", 8002), Offen).serve_forever()
+          PY
+          for p in 9000 8001 8002; do
+            for i in $(seq 30); do curl -s -o /dev/null http://localhost:$p/ && break; sleep 1; done
+          done
+          aws s3 mb s3://listen --endpoint-url http://localhost:9000
+          mkdir -p test-daten/data/2025 test-daten/data/2026
+          echo "alt" > "test-daten/data/2025/Firmenliste 2025.xlsx"; echo "# 2025" > test-daten/data/2025/bericht.md
+          echo "neu" > "test-daten/data/2026/Firmenliste 2026.xlsx"; echo "# 2026" > test-daten/data/2026/bericht.md
+
+      # Ohne url: nur Upload, neuestes Jahr automatisch.
+      - uses: ./hochladen
+        with:
+          verzeichnis: test-daten
+          zugriffsschluessel-id: test
+          geheimer-zugriffsschluessel: test
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          pr-kommentar: 'false'
+
+      - name: Upload prüfen
+        run: |
+          aws s3 ls --recursive s3://listen --endpoint-url http://localhost:9000 | tee liste.txt
+          grep -q "verein/haussammlung/2026/Firmenliste 2026.xlsx" liste.txt
+          grep -q "verein/haussammlung/aktuell.xlsx" liste.txt
+          grep -q "verein/haussammlung/2026/bericht.md" liste.txt
+          ! grep -q "/2025/" liste.txt
+          aws s3 cp s3://listen/verein/haussammlung/aktuell.xlsx - --endpoint-url http://localhost:9000 | grep -qx neu
+
+      # Geschützte Domain (302 auf Login): Upload und Links, kein Abbruch.
+      - uses: ./hochladen
+        id: geschuetzt
+        with:
+          verzeichnis: test-daten
+          jahr: '2025'
+          zugriffsschluessel-id: test
+          geheimer-zugriffsschluessel: test
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          url: http://localhost:8001
+          pr-kommentar: 'false'
+
+      - name: Links prüfen
+        env:
+          LINK: ${{ steps.geschuetzt.outputs.link }}
+          LINK_JAHR: ${{ steps.geschuetzt.outputs.link-jahr }}
+        run: |
+          test "$LINK" = "http://localhost:8001/verein/haussammlung/aktuell.xlsx"
+          test "$LINK_JAHR" = "http://localhost:8001/verein/haussammlung/2025/Firmenliste%202025.xlsx"
+
+      # Domain ohne Login (200): Die Action muss abbrechen.
+      - uses: ./hochladen
+        id: oeffentlich
+        continue-on-error: true
+        with:
+          verzeichnis: test-daten
+          zugriffsschluessel-id: test
+          geheimer-zugriffsschluessel: test
+          bucket: listen
+          pfad: verein/haussammlung
+          endpunkt: http://localhost:9000
+          url: http://localhost:8002
+          pr-kommentar: 'false'
+
+      - name: Abbruch bei öffentlicher Liste prüfen
+        env:
+          ERGEBNIS: ${{ steps.oeffentlich.outcome }}
+        run: test "$ERGEBNIS" = "failure"

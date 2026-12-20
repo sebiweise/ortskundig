@@ -153,6 +153,13 @@ async function main(): Promise<void> {
 	schreibeCsv(path.join(ziel, 'weggefallen.csv'), weg);
 	schreibeCsv(path.join(ziel, 'serienbrief.csv'), serienbrief(firmen, jahr), SERIENBRIEF_FELDER);
 	writeFileSync(path.join(ziel, 'karte.geojson'), JSON.stringify(karte(firmen)));
+	// Bezirke mit ablegen, damit die Karte im Worker sie zeigen kann (nur Geometrie und Namen).
+	if (bezirksKarte && cfg.bezirke_karte) {
+		writeFileSync(
+			path.join(ziel, 'bezirke.geojson'),
+			JSON.stringify(JSON.parse(readFileSync(path.join(verzeichnis, cfg.bezirke_karte), 'utf8')))
+		);
+	}
 	const blaetter: Record<string, Firma[]> = { Alle: firmen, Neu: neu, Weggefallen: weg };
 	if (mitBezirken) {
 		const vergeben = new Set(Object.keys(blaetter).map((k) => k.toLowerCase()));

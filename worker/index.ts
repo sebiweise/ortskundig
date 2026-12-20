@@ -12,6 +12,8 @@
  * - Keine Zwischenspeicherung (Cache-Control: private, no-store).
  */
 
+import { githubSpeicher } from './github.ts';
+
 /** Ausschnitt der R2-Schnittstelle, den der Worker nutzt. */
 export interface R2ObjektInhalt {
 	body: ReadableStream;
@@ -20,7 +22,7 @@ export interface R2ObjektInhalt {
 	httpMetadata?: { contentType?: string; contentDisposition?: string };
 }
 export interface R2Liste {
-	objects: { key: string; size: number; uploaded: Date }[];
+	objects: { key: string; size: number; uploaded?: Date }[];
 	truncated: boolean;
 	cursor?: string;
 }
@@ -29,7 +31,14 @@ export interface R2Speicher {
 	list(optionen: { prefix?: string; cursor?: string }): Promise<R2Liste>;
 }
 export interface Env {
-	LISTEN: R2Speicher;
+	/** R2-Bucket – entfällt, wenn die Dateien per GitHub-App aus dem Repo kommen. */
+	LISTEN?: R2Speicher;
+	/** Quelle GitHub: App-ID, privater Schlüssel (Secret), Repo „besitzer/name“, Branch, Ordner. */
+	GITHUB_APP_ID?: string;
+	GITHUB_APP_SCHLUESSEL?: string;
+	GITHUB_REPO?: string;
+	GITHUB_REF?: string;
+	GITHUB_VERZEICHNIS?: string;
 	/** z. B. „meinverein.cloudflareaccess.com“ */
 	ACCESS_TEAM_DOMAIN?: string;
 	/** „Application Audience (AUD) Tag“ der Access-Anwendung */
@@ -38,6 +47,20 @@ export interface Env {
 
 interface Jwk extends JsonWebKey {
 	kid?: string;
+}
+
+/** GitHub, wenn eingerichtet, sonst R2; ohne beides gibt es nichts auszuliefern. */
+function speicher(env: Env): R2Speicher | undefined {
+	if (env.GITHUB_APP_ID && env.GITHUB_APP_SCHLUESSEL && env.GITHUB_REPO) {
+		return githubSpeicher({
+			appId: env.GITHUB_APP_ID,
+			schluessel: env.GITHUB_APP_SCHLUESSEL,
+			repo: env.GITHUB_REPO,
+			ref: env.GITHUB_REF || 'main',
+			verzeichnis: env.GITHUB_VERZEICHNIS || '.'
+		});
+	}
+	return env.LISTEN;
 }
 
 const SCHLUESSEL_TTL_MS = 60 * 60 * 1000;
@@ -193,11 +216,15 @@ function htmlAntwort(inhalt: string, extra: Record<string, string> = {}): Respon
  * Startseite: je Liste und Jahr eine Karte mit Kennzahlen aus lauf.json und den Dateien,
  * neueste Jahre zuerst. Dateien außerhalb von <liste>/<jahr>/ stehen unten.
  */
-async function uebersicht(env: Env, praefix: string, email: string): Promise<Response> {
+async function uebersicht(
+	speicherort: R2Speicher,
+	praefix: string,
+	email: string
+): Promise<Response> {
 	const eintraege: R2Liste['objects'] = [];
 	let cursor: string | undefined;
 	do {
-		const teil = await env.LISTEN.list({ prefix: praefix, cursor });
+		const teil = await speicherort.list({ prefix: praefix, cursor });
 		eintraege.push(...teil.objects);
 		cursor = teil.truncated ? teil.cursor : undefined;
 	} while (cursor && eintraege.length < 5000);
@@ -225,7 +252,7 @@ async function uebersicht(env: Env, praefix: string, email: string): Promise<Res
 			if (laufDatei) {
 				try {
 					lauf = (await new Response(
-						(await env.LISTEN.get(laufDatei.key))?.body
+						(await speicherort.get(laufDatei.key))?.body
 					).json()) as LaufInfo;
 				} catch {
 					lauf = {};
@@ -264,7 +291,7 @@ ${bezirke ? `<p><small>Bezirke: ${bezirke}</small></p>` : ''}
 		.sort((a, b) => a.key.localeCompare(b.key, 'de'))
 		.map(
 			(o) =>
-				`<li><a href="${link(o.key)}">${html(o.key)}</a> <small>(${Math.ceil(o.size / 1024)} KB, ${o.uploaded.toISOString().slice(0, 10)})</small></li>`
+				`<li><a href="${link(o.key)}">${html(o.key)}</a> <small>(${Math.ceil(o.size / 1024)} KB${o.uploaded ? `, ${o.uploaded.toISOString().slice(0, 10)}` : ''})</small></li>`
 		)
 		.join('');
 	return htmlAntwort(
@@ -339,6 +366,10 @@ export default {
 			return antwort(503, 'Login kann gerade nicht geprüft werden. Bitte später erneut versuchen.');
 		}
 		if (email === undefined) return antwort(403, 'Kein gültiger Login.');
+		const quelle = speicher(env);
+		if (!quelle) {
+			return antwort(503, 'Noch nicht eingerichtet: weder R2-Bucket noch GitHub-App konfiguriert.');
+		}
 
 		let pfad: string;
 		try {
@@ -349,9 +380,14 @@ export default {
 		const karte = /^_\/karte\/(.+)\/(\d{4})$/.exec(pfad);
 		if (karte) return kartenseite(karte[1], karte[2]);
 		if (pfad.startsWith('_/')) return antwort(404, 'Nicht gefunden.');
-		if (pfad === '' || pfad.endsWith('/')) return uebersicht(env, pfad, email);
-
-		const objekt = await env.LISTEN.get(pfad);
+		let objekt: R2ObjektInhalt | null;
+		try {
+			if (pfad === '' || pfad.endsWith('/')) return await uebersicht(quelle, pfad, email);
+			objekt = await quelle.get(pfad);
+		} catch (e) {
+			console.error((e as Error).message);
+			return antwort(502, 'Die Listen sind gerade nicht abrufbar. Bitte später erneut versuchen.');
+		}
 		if (!objekt) return antwort(404, 'Nicht gefunden.');
 		const dateiname = pfad.split('/').at(-1) ?? 'datei';
 		return new Response(request.method === 'HEAD' ? null : objekt.body, {

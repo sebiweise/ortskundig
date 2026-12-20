@@ -241,6 +241,21 @@ describe('Worker', () => {
 		expect((await worker.fetch(anfrage('/_/karte/haussammlung/2026'), env)).status).toBe(403);
 	});
 
+	it('liefert ohne Quelle nichts aus und meldet Ausfälle der Quelle mit 502', async () => {
+		const t = await token(gueltig());
+		const ohneQuelle: Env = { ACCESS_TEAM_DOMAIN: TEAM, ACCESS_AUD: AUD };
+		expect((await worker.fetch(anfrage('/', t), ohneQuelle)).status).toBe(503);
+		const kaputt: Env = {
+			...ohneQuelle,
+			LISTEN: {
+				get: () => Promise.reject(new Error('weg')),
+				list: () => Promise.reject(new Error('weg'))
+			}
+		};
+		expect((await worker.fetch(anfrage('/', t), kaputt)).status).toBe(502);
+		expect((await worker.fetch(anfrage('/x/aktuell.xlsx', t), kaputt)).status).toBe(502);
+	});
+
 	it('erlaubt nur Lesen', async () => {
 		expect((await worker.fetch(anfrage('/x', await token(gueltig()), 'DELETE'), env)).status).toBe(
 			405

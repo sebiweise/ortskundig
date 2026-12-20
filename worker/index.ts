@@ -12,7 +12,11 @@
  * - Keine Zwischenspeicherung (Cache-Control: private, no-store).
  */
 
+import paket from '../package.json' with { type: 'json' };
 import { githubSpeicher } from './github.ts';
+
+/** Version aus package.json; wrangler bündelt sie beim Deploy mit ein. */
+export const VERSION: string = paket.version;
 
 /** Ausschnitt der R2-Schnittstelle, den der Worker nutzt. */
 export interface R2ObjektInhalt {
@@ -197,7 +201,7 @@ function seite(titel: string, inhalt: string, extraKopf = ''): string {
 section{border:1px solid #ddd;border-radius:.5rem;padding:.25rem 1rem 1rem;margin:1rem 0}
 .zahlen{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:.5rem 0}.zahlen b{font-size:1.2rem}
 small{color:#555}code{background:#f3f3f3;padding:0 .2rem;border-radius:.2rem}button{font:inherit;padding:.4rem .9rem;cursor:pointer}</style></head>
-<body>${inhalt}<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
+<body>${inhalt}<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a> <a href="https://github.com/sebiweise/ortskundig/releases/tag/v${html(VERSION)}">v${html(VERSION)}</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
 }
 
 function htmlAntwort(inhalt: string, extra: Record<string, string> = {}): Response {

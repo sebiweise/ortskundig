@@ -5,6 +5,7 @@
 
 ## Unveröffentlicht
 
+- **worker:** Der Footer jeder Seite zeigt die ortskundig-Version, verlinkt auf die Release-Notizen.
 - **worker:** Karte mit Bezirksflächen lädt wieder – vorher brach sie mit „Kartendaten nicht ladbar (Cannot read properties of undefined (reading 'min'))“ ab.
 
 ## v1.7.2 – 2026-12-20

@@ -300,6 +300,27 @@ laufen, mit Hausnummernbereich angeben:
 Schreibweisen wie „Hauptstr.“ und „Hauptstraße“ gelten als gleich. Firmen ohne Bezirk landen im
 Blatt „Ohne Bezirk“; der Bericht listet ihre Straßen, damit ihr die Config ergänzen könnt.
 
+### Bezirkskarte (für geteilte und lange Straßen)
+
+Läuft eine Straße durch mehrere Bezirke oder wird nur ein Abschnitt besammelt, reicht die
+Straßenliste nicht. Dann zusätzlich eine **Bezirkskarte** anlegen: eine GeoJSON-Datei, in der jeder
+Bezirk als Linien entlang seiner Straßen (oder als Fläche) eingezeichnet ist, mit der Eigenschaft
+`bezirk` – z. B. auf [geojson.io](https://geojson.io) gezeichnet.
+
+```json
+"bezirke_karte": "bezirke.geojson",
+"bezirke_abstand": 60,
+"bezirke": {
+  "Nord": ["Hauptstraße", "Kirchweg"],
+  "Süd": ["Hauptstraße", "Feldstraße"]
+}
+```
+
+Eine Firma kommt dann in den nächstgelegenen Bezirk, den die Straßenliste für ihre Straße nennt –
+wenn sie höchstens `bezirke_abstand` Meter (Standard 60) von dessen Linie entfernt ist. Eine Straße
+darf mit Karte in mehreren Bezirken stehen. Ohne Straßenliste entscheidet allein die Karte. Firmen
+an Straßen, die nahe einer Bezirkslinie liegen, aber in keiner Liste stehen, nennt der Bericht.
+
 ## Datenqualität
 
 - Dieselbe Firma als Gebäude und Punkt (≤ 50 m, gleicher Name) wird zusammengeführt.

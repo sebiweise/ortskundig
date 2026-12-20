@@ -20,7 +20,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { VERSION, setzeKontakt } from './agent.ts';
-import { blattName, nachLaufweg, ordneBezirke } from './bezirke.ts';
+import {
+	type BezirksKarte,
+	bezirkeDerKarte,
+	blattName,
+	leseBezirksKarte,
+	nachLaufweg,
+	ordneBezirke
+} from './bezirke.ts';
 import { type Rueckblick, rueckblick } from './ruecklauf.ts';
 import {
 	type Lauf,
@@ -120,8 +127,21 @@ async function main(): Promise<void> {
 		f.telefon = normalisiereTelefon(f.telefon);
 	}
 	firmen = sortiere(firmen);
-	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke);
-	const mitBezirken = Object.keys(cfg.bezirke).length > 0;
+	let bezirksKarte: BezirksKarte | undefined;
+	if (cfg.bezirke_karte) {
+		const datei = path.join(verzeichnis, cfg.bezirke_karte);
+		try {
+			bezirksKarte = leseBezirksKarte(JSON.parse(readFileSync(datei, 'utf8')));
+		} catch (e) {
+			throw new Error(`${cfg.bezirke_karte}: ${(e as Error).message}`, { cause: e });
+		}
+	}
+	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke, bezirksKarte, cfg.bezirke_abstand);
+	const bezirksNamen = [
+		...Object.keys(cfg.bezirke),
+		...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
+	];
+	const mitBezirken = bezirksNamen.length > 0;
 
 	const vj = vorjahr(data, jahr);
 	const { neu, weg } = vergleiche(firmen, vj.firmen, vj.jahr !== undefined);
@@ -136,7 +156,7 @@ async function main(): Promise<void> {
 	const blaetter: Record<string, Firma[]> = { Alle: firmen, Neu: neu, Weggefallen: weg };
 	if (mitBezirken) {
 		const vergeben = new Set(Object.keys(blaetter).map((k) => k.toLowerCase()));
-		for (const b of Object.keys(cfg.bezirke)) {
+		for (const b of bezirksNamen) {
 			blaetter[blattName(b, vergeben)] = nachLaufweg(firmen.filter((f) => f.bezirk === b));
 		}
 		const ohne = firmen.filter((f) => !f.bezirk);
@@ -157,7 +177,7 @@ async function main(): Promise<void> {
 		`- Bereinigt: ${osm.statistik.dublettenZusammengefuehrt} Dubletten zusammengeführt, ${osm.statistik.adressenErgaenzt} Adressen und ${osm.statistik.plzErgaenzt} PLZ ergänzt`,
 		'',
 		`Dateien: \`data/${jahr}/\``,
-		...berichtBezirke(firmen, cfg.bezirke, ohneBezirkStrassen),
+		...berichtBezirke(firmen, bezirksNamen, ohneBezirkStrassen),
 		...berichtRuecklauf(
 			rueckblick(ergaenzungen),
 			data,
@@ -187,9 +207,7 @@ async function main(): Promise<void> {
 		mit_email: anzahl((f) => !!f.email),
 		mit_kontaktperson: anzahl((f) => !!f.kontaktperson),
 		prioritaet_a: anzahl((f) => f.prioritaet.toUpperCase() === 'A'),
-		bezirke: Object.fromEntries(
-			Object.keys(cfg.bezirke).map((b) => [b, anzahl((f) => f.bezirk === b)])
-		),
+		bezirke: Object.fromEntries(bezirksNamen.map((b) => [b, anzahl((f) => f.bezirk === b)])),
 		ortskundig: VERSION
 	};
 	writeFileSync(path.join(ziel, 'lauf.json'), `${JSON.stringify(lauf, null, '\t')}\n`);
@@ -200,12 +218,7 @@ async function main(): Promise<void> {
 	writeFileSync(path.join(ziel, 'bericht.md'), `${bericht}\n`);
 }
 
-function berichtBezirke(
-	firmen: Firma[],
-	bezirke: Record<string, string[]>,
-	offen: string[]
-): string[] {
-	const namen = Object.keys(bezirke);
+function berichtBezirke(firmen: Firma[], namen: string[], offen: string[]): string[] {
 	if (!namen.length) return [];
 	const zahl = (b: string) => firmen.filter((f) => f.bezirk === b).length;
 	return [

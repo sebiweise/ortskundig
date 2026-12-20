@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	bezirkeDerKarte,
 	blattName,
+	leseBezirksKarte,
 	nachLaufweg,
 	normalisiereStrasse,
 	ordneBezirke,
@@ -79,5 +81,96 @@ describe('Sammelbezirke', () => {
 			firma('d', 'Am Markt', '1')
 		]);
 		expect(sortiert.map((f) => f.name)).toEqual(['d', 'b', 'c', 'a']);
+	});
+});
+
+describe('Bezirkskarte', () => {
+	// Zwei parallele Straßenzüge in Ost-West-Richtung, ca. 1,1 km auseinander (0,01° Breite).
+	const karte = leseBezirksKarte({
+		type: 'FeatureCollection',
+		features: [
+			{
+				type: 'Feature',
+				properties: { bezirk: 'Nord' },
+				geometry: {
+					type: 'LineString',
+					coordinates: [
+						[7.0, 51.11],
+						[7.01, 51.11]
+					]
+				}
+			},
+			{
+				type: 'Feature',
+				properties: { bezirk: 'Süd' },
+				geometry: {
+					type: 'LineString',
+					coordinates: [
+						[7.0, 51.1],
+						[7.01, 51.1]
+					]
+				}
+			},
+			{
+				type: 'Feature',
+				properties: { bezirk: 'Feld' },
+				geometry: {
+					type: 'Polygon',
+					coordinates: [
+						[
+							[7.02, 51.1],
+							[7.03, 51.1],
+							[7.03, 51.11],
+							[7.02, 51.11],
+							[7.02, 51.1]
+						]
+					]
+				}
+			}
+		]
+	});
+	const at = (name: string, strasse: string, lon: number, lat: number, bezirk = ''): Firma => ({
+		...firma(name, strasse, '1', bezirk),
+		lon: String(lon),
+		lat: String(lat)
+	});
+
+	it('teilt geteilte Straßen nach Lage und lässt ferne Abschnitte ohne Bezirk', () => {
+		const firmen = [
+			at('a', 'Hauptstraße', 7.005, 51.1102), // 22 m nördlich der Linie Nord
+			at('b', 'Hauptstraße', 7.005, 51.1003), // 33 m an Süd
+			at('c', 'Hauptstraße', 7.005, 51.105), // dazwischen, > 500 m weg
+			at('d', 'Nebenweg', 7.005, 51.1101), // nahe Nord, aber nicht gelistet
+			at('e', 'Feldweg', 7.025, 51.105) // in der Fläche Feld
+		];
+		const offen = ordneBezirke(
+			firmen,
+			{ Nord: ['Hauptstraße'], Süd: ['Hauptstraße'], Feld: ['Feldweg'] },
+			karte,
+			60
+		);
+		expect(firmen.map((f) => f.bezirk)).toEqual(['Nord', 'Süd', '', '', 'Feld']);
+		expect(offen).toEqual(['Nebenweg']);
+	});
+
+	it('nutzt ohne Straßenliste alle Bezirke der Karte, ohne Koordinaten die Liste', () => {
+		const ohneListe = [at('a', 'Irgendwo', 7.005, 51.1101)];
+		ordneBezirke(ohneListe, {}, karte);
+		expect(ohneListe[0].bezirk).toBe('Nord');
+		const ohneLage = [firma('x', 'Eindeutig', '3'), firma('y', 'Hauptstraße', '3')];
+		ordneBezirke(ohneLage, { Nord: ['Eindeutig', 'Hauptstraße'], Süd: ['Hauptstraße'] }, karte);
+		expect(ohneLage.map((f) => f.bezirk)).toEqual(['Nord', '']);
+	});
+
+	it('erlaubt doppelte Straßen nur mit Karte und meldet kaputte Dateien', () => {
+		expect(pruefeBezirke({ A: ['Hauptstraße'], B: ['Hauptstraße'] }, true)).toEqual([]);
+		expect(() =>
+			leseBezirksKarte({
+				type: 'FeatureCollection',
+				features: [{ properties: {}, geometry: { type: 'Point', coordinates: [0, 0] } }]
+			})
+		).toThrow(/bezirk/);
+		expect(bezirkeDerKarte(karte)).toEqual(['Feld', 'Nord', 'Süd']);
+		expect(() => pruefeConfig({ stadt: 'X', bezirke_abstand: 1000 })).toThrow(/bezirke_abstand/);
 	});
 });

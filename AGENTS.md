@@ -23,6 +23,7 @@ pnpm lint && pnpm typecheck && pnpm test
 action.yml           Composite Action: Node, osmium, Liste, Pull Request
 hochladen/action.yml Zweite Action: Liste nach R2/S3 hochladen, Link im PR, Prüfung auf Zugriffsschutz
 worker/index.ts      Worker: liefert R2-Dateien nur mit gültigem Access-JWT aus (RS256, iss, aud, exp), ohne Konfiguration 503
+worker/github.ts     Quelle GitHub: App-JWT → Installations-Token (nur Lesen, nur dieses Repo), nur data/<jahr>/
 worker/action.yml    Dritte Action: Worker per wrangler deployen (workers.dev, Vorschau-Adressen aus)
 src/cli.ts           Ablauf, Argumente, Bericht; Geofabrik → Rückfall Overpass
 src/geofabrik.ts     Auszug laden (MD5), Gebiet aus Grenzen, osmium extract/tags-filter/export
@@ -45,6 +46,6 @@ beispiel/            Beispiel-Config (Bremerhaven) für den E2E-Workflow
 - Inputs und Outputs von `action.yml` sind öffentliche Schnittstelle: Umbenennen ist ein Breaking Change (neue Major-Version).
 - Server schonen: Geofabrik vor Overpass; Overpass eine Abfrage pro Lauf; Websites mit robots.txt, höchstens 8 parallel, Timeout 15 s, Budget 12 min. Unvollständige Overpass-Antworten (`remark`) nie als Liste durchgehen lassen.
 - Nur öffentliche Firmenangaben verarbeiten (OSM, Impressum). Keine weiteren Quellen für Personen.
-- Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen. Der Worker bleibt fail-closed: ohne gültiges Access-Token kein Inhalt, ohne Konfiguration 503; JWT-Prüfung nie lockern, Vorschau-Adressen bleiben aus.
+- Listen enthalten Kontaktpersonen: `hochladen` darf nie dazu führen, dass sie ohne Login abrufbar sind. Die Prüfung auf HTTP 200 ohne Login nicht abschwächen. Der Worker bleibt fail-closed: ohne gültiges Access-Token kein Inhalt, ohne Konfiguration 503; JWT-Prüfung nie lockern, Vorschau-Adressen bleiben aus. Die Quelle GitHub liefert nur Dateien aus `data/<jahr>/` mit bekannten Endungen aus, nie andere Repo-Dateien; der App-Schlüssel ist nur Worker-Secret.
 - Releases als SemVer-Tags (`v1.0.1` …); Nutzer binden Tags ein und bekommen Dependabot-PRs. Jede nutzerrelevante Änderung bekommt einen Eintrag unter „Unveröffentlicht“ in `CHANGELOG.md`. Version nur über den Workflow „Release vorbereiten“ anheben (package.json, CHANGELOG, README); „Release“ legt nach dem Merge Tag und Release an. `VERSION` in `src/agent.ts` liest package.json.
 - Commits nach Conventional Commits; `master` ändert sich nur per Pull Request (Squash).

@@ -171,28 +171,43 @@ Outputs: `link` (aktuelle Liste), `link-jahr`.
 
 ## Liste teilen ohne eigene Domain (Worker auf workers.dev)
 
-Liegt keine eigene Domain bei Cloudflare, liefert ein kleiner **Worker** die Listen aus dem Bucket
-aus – unter einer kostenlosen Adresse wie `https://<name>.<konto>.workers.dev`, ebenfalls nur mit
-Login per E-Mail-Code. Der Worker prüft das Login-Token von Cloudflare Access selbst (Signatur,
-Anwendung, Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine
-Startseite mit einer Karte je Jahr: Erstellungsdatum, Kennzahlen, Excel, Serienbrief, Bericht und
-eine **Karte** der Firmen (OpenStreetMap, Farbe nach Priorität; ohne Kontaktdaten).
+Liegt keine eigene Domain bei Cloudflare, liefert ein kleiner **Worker** die Listen aus – unter
+einer kostenlosen Adresse wie `https://<name>.<konto>.workers.dev`, nur mit Login per
+E-Mail-Code. Der Worker prüft das Login-Token von Cloudflare Access selbst (Signatur, Anwendung,
+Ablauf) und liefert ohne Konfiguration gar nichts aus. Eingeloggt zeigt `/` eine Startseite mit
+einer Karte je Jahr: Erstellungsdatum, Kennzahlen, Excel, Serienbrief, Bericht und eine **Karte**
+der Firmen (OpenStreetMap, Farbe nach Priorität; ohne Kontaktdaten).
+
+Woher der Worker die Listen nimmt:
+
+- **Direkt aus dem Repo (empfohlen):** über eine eigene GitHub-App, die nur euer Daten-Repo lesen
+  darf. Kein Bucket, kein Upload-Workflow, die Liste ist direkt nach dem Merge da. Ausgeliefert
+  werden nur Dateien aus `data/<jahr>/` – nie `ergaenzungen.csv` oder die Config.
+- **Aus einem R2-Bucket:** wie unter „Liste teilen“ oben hochgeladen.
 
 ### Einmal einrichten
 
-1. **R2 → Bucket anlegen** (Location „Western Europe“), Public Development URL (r2.dev) bleibt **aus**.
-2. **R2 → Manage API tokens**: Token „Object Read & Write“ nur für diesen Bucket (für den Upload).
-3. **My Profile → API Tokens → Create Token → „Edit Cloudflare Workers“** (für das Deployment).
-4. Im Repo unter **Settings → Secrets and variables → Actions**:
-   - Secrets: `CLOUDFLARE_API_TOKEN`, `R2_ZUGRIFFSSCHLUESSEL_ID`, `R2_GEHEIMER_ZUGRIFFSSCHLUESSEL`
-   - Variablen: `R2_KONTO_ID`, `R2_BUCKET`
-5. Workflow **„Worker einrichten“** (unten) starten. Die Adresse steht in der Zusammenfassung des Laufs.
-6. **Workers & Pages → Worker → Settings → Domains & Routes → workers.dev → „Enable Cloudflare Access“**,
+1. **Cloudflare → My Profile → API Tokens → Create Token → „Edit Cloudflare Workers“**.
+   Im Repo als Secret `CLOUDFLARE_API_TOKEN`, die Konto-ID als Variable `R2_KONTO_ID`.
+2. **GitHub-App anlegen:** GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App**
+   - Name frei wählbar (muss auf GitHub eindeutig sein), Homepage-URL z. B. euer Repo
+   - **Webhook → Active** ausschalten
+   - **Repository permissions → Contents: Read-only** (sonst nichts)
+   - „Only on this account“ → **Create GitHub App**
+   - **App ID** notieren, unten **Generate a private key** (lädt eine `.pem`-Datei)
+   - Links **Install App** → euer Konto → **Only select repositories** → nur das Daten-Repo
+3. Im Daten-Repo: Variable `LISTEN_APP_ID` (App ID) und Secret `LISTEN_APP_SCHLUESSEL` (Inhalt der
+   `.pem`-Datei), z. B. `gh variable set LISTEN_APP_ID --body 123456` und
+   `gh secret set LISTEN_APP_SCHLUESSEL < schluessel.pem`. Danach die `.pem`-Datei löschen.
+4. Workflow **„Worker einrichten“** (unten) starten. Die Adresse steht in der Zusammenfassung des Laufs.
+5. **Workers & Pages → Worker → Settings → Domains & Routes → workers.dev → „Enable Cloudflare Access“**,
    dann „Manage Cloudflare Access“: E-Mail-Adressen eintragen, Login „One-time PIN“.
    Notieren: **Application Audience (AUD) Tag** der Anwendung und die **Team-Domain**
    (Zero Trust → Settings, z. B. `meinverein.cloudflareaccess.com`).
-7. Variablen `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN` und `LISTEN_URL` (die Worker-Adresse) setzen und
-   „Worker einrichten“ noch einmal starten.
+6. Variablen `ACCESS_AUD` und `ACCESS_TEAM_DOMAIN` setzen und „Worker einrichten“ noch einmal starten.
+
+Mit R2 statt GitHub-App: Bucket wie unter „Liste teilen“ anlegen, statt `github-app-*` den Input
+`bucket` setzen und die Liste mit `hochladen` hochladen (`url` = Worker-Adresse).
 
 ### Workflow
 
@@ -212,12 +227,14 @@ jobs:
         with:
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           konto-id: ${{ vars.R2_KONTO_ID }}
-          bucket: ${{ vars.R2_BUCKET }}
+          github-app-id: ${{ vars.LISTEN_APP_ID }}
+          github-app-schluessel: ${{ secrets.LISTEN_APP_SCHLUESSEL }}
           access-team-domain: ${{ vars.ACCESS_TEAM_DOMAIN }}
           access-aud: ${{ vars.ACCESS_AUD }}
 ```
 
-Hochladen und Links funktionieren dann wie oben unter „Liste teilen“, mit `url: ${{ vars.LISTEN_URL }}`.
+Die Adressen bleiben wie bei R2: `/<repo-name>/aktuell.xlsx` (immer die neueste Liste) und
+`/<repo-name>/<jahr>/<datei>`. Nach einem ortskundig-Update „Worker einrichten“ neu starten.
 
 ### Aufbewahrung
 

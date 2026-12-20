@@ -1,0 +1,28 @@
+# Changelog
+
+Änderungen, die Nutzerinnen und Nutzer von ortskundig betreffen. Neue Einträge kommen unter
+„Unveröffentlicht“; der Workflow „Release vorbereiten“ macht daraus die nächste Version.
+
+## Unveröffentlicht
+
+- **hochladen:** Der Link-Kommentar kommt nur noch nach einem Merge in den PR. Bei einem Start von Hand stehen die Links nur in der Zusammenfassung des Laufs.
+- **worker:** Kaputte Adressen ergeben 400 statt eines Absturzes; ist der Schlüsseldienst von Access nicht erreichbar, liefert der Worker nichts aus (503). Erneutes Laden der Schlüssel bei unbekannter Schlüssel-ID höchstens einmal pro Minute.
+- **worker:** wrangler-Version kommt aus `package.json` und wird von Dependabot aktuell gehalten.
+- Dependabot hält jetzt auch die Actions in `hochladen/` und `worker/` aktuell.
+- Releases entstehen über die Workflows „Release vorbereiten“ und „Release“; Version nur noch in `package.json`.
+
+## v1.2.0 – 2026-12-20
+
+- Neue Action `sebiweise/ortskundig/worker`: Listen ohne eigene Domain hinter Cloudflare Access teilen (Worker auf workers.dev, prüft das Access-Token selbst).
+
+## v1.1.0 – 2026-12-20
+
+- Neue Action `sebiweise/ortskundig/hochladen`: Liste nach Cloudflare R2 (oder S3) hochladen, Link im gemergten PR, Abbruch, wenn die Liste ohne Login abrufbar ist.
+
+## v1.0.1 – 2026-12-20
+
+- Geofabrik liefert nur noch dieselben Kategorien wie Overpass (vorher landeten u. a. Schutzhütten, Schulen und Parkplätze in der Liste).
+
+## v1.0.0 – 2026-12-20
+
+- Erste Version: Firmenliste aus OpenStreetMap (Geofabrik, Rückfall Overpass) mit Impressum-Kontakten, Vorjahresvergleich, `ergaenzungen.csv` und Pull Request.

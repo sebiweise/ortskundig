@@ -14,5 +14,5 @@
 		"skipLibCheck": true,
 		"noUncheckedIndexedAccess": false
 	},
-	"include": ["src", "worker", "test", "*.config.ts"]
+	"include": ["src", "worker", "scripts", "test", "*.config.ts"]
 }

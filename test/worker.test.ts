@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import worker, {
+	kartenseite,
 	type Env,
 	type R2Speicher,
 	leereSchluesselCache,
@@ -254,6 +255,14 @@ describe('Worker', () => {
 		};
 		expect((await worker.fetch(anfrage('/', t), kaputt)).status).toBe(502);
 		expect((await worker.fetch(anfrage('/x/aktuell.xlsx', t), kaputt)).status).toBe(502);
+	});
+
+	it('baut ein gültiges Kartenskript mit Bezirken und grauer Abdeckung', async () => {
+		const html = await kartenseite('haussammlung', '2026').text();
+		const skript = /<script nonce="[^"]+">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '';
+		expect(() => new Function(skript)).not.toThrow();
+		expect(skript).toContain('Außerhalb grau');
+		expect(html).toContain('data-bezirke="/haussammlung/2026/bezirke.geojson"');
 	});
 
 	it('erlaubt nur Lesen', async () => {

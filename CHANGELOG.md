@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Karte im Worker:** zeigt die Sammelbezirke (Flächen, Linien, Namen), graut alles außerhalb aus und färbt Firmen wahlweise nach Bezirk oder Priorität. Dafür legt ortskundig `bezirke.geojson` in jeden Jahresordner, `hochladen` lädt sie mit hoch.
+
 ## v1.6.0 – 2026-12-20
 
 - **Bezirkskarte:** Flächen gelten jetzt unabhängig von der Straßenliste – alles, was darin liegt, gehört zum Bezirk (z. B. Gewerbegebiete). Linien an gelisteten Straßen gehen vor.

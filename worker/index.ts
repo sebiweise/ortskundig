@@ -308,17 +308,66 @@ const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
 const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
 
 /** Karte mit Leaflet und OSM-Kacheln; die Punkte kommen aus karte.geojson (ohne Kontaktdaten). */
-function kartenseite(liste: string, jahr: string): Response {
+export function kartenseite(liste: string, jahr: string): Response {
 	const nonce = crypto.randomUUID().replaceAll('-', '');
 	const daten = `${link(`${liste}/${jahr}/karte.geojson`)}`;
+	const bezirke = `${link(`${liste}/${jahr}/bezirke.geojson`)}`;
+	// Browser-Code ohne Template-Literale, damit nichts mit dem äußeren Template kollidiert.
 	const skript = `const karte = L.map('karte');
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }).addTo(karte);
-const farbe = { A: '#c62828', B: '#ef6c00', C: '#1565c0' };
-fetch(document.getElementById('karte').dataset.quelle, { credentials: 'same-origin' })
-	.then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-	.then((geo) => {
-		const ebene = L.geoJSON(geo, {
-			pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, weight: 1, color: '#222', fillOpacity: 0.85, fillColor: farbe[(f.properties.prioritaet || '').toUpperCase()] || '#777' }),
+const el = document.getElementById('karte');
+const prioFarbe = { A: '#c62828', B: '#ef6c00', C: '#1565c0' };
+const bezirkFarbe = {};
+const farbeFuer = (b) => {
+	if (!b) return '#777';
+	if (!bezirkFarbe[b]) bezirkFarbe[b] = 'hsl(' + Math.round((Object.keys(bezirkFarbe).length * 137.5) % 360) + ', 70%, 42%)';
+	return bezirkFarbe[b];
+};
+const laden = (url) => fetch(url, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null));
+const auswahl = document.getElementById('faerbung');
+Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
+	.then(([firmen, bezirke]) => {
+		const ebenen = {};
+		let grenzen = null;
+		if (bezirke && bezirke.features && bezirke.features.length) {
+			const namen = [...new Set(bezirke.features.map((f) => f.properties.bezirk))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+			namen.forEach(farbeFuer);
+			const gruppe = L.geoJSON(bezirke, {
+				style: (f) => (f.geometry.type.includes('Polygon')
+					? { color: farbeFuer(f.properties.bezirk), weight: 1, fillOpacity: 0.18 }
+					: { color: farbeFuer(f.properties.bezirk), weight: 5, opacity: 0.85 }),
+				onEachFeature: (f, layer) => layer.bindTooltip('Bezirk ' + f.properties.bezirk, { sticky: true })
+			});
+			// Alles außerhalb der Bezirksflächen grau abdecken (Flächen als Aussparungen).
+			const loecher = [];
+			for (const f of bezirke.features) {
+				const g = f.geometry;
+				const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+				for (const poly of polys) loecher.push(poly[0].map((c) => [c[1], c[0]]));
+			}
+			const abdeckung = loecher.length
+				? L.polygon([[[-85, -180], [-85, 180], [85, 180], [85, -180]], ...loecher], { stroke: false, fillColor: '#444', fillOpacity: 0.35, interactive: false })
+				: null;
+			const schilder = L.layerGroup();
+			for (const name of namen) {
+				const teile = bezirke.features.filter((f) => f.properties.bezirk === name);
+				const flaeche = teile.find((f) => f.geometry.type.includes('Polygon')) || teile[0];
+				const mitte = L.geoJSON(flaeche).getBounds().getCenter();
+				const schild = document.createElement('div');
+				schild.className = 'bezirk-schild';
+				schild.textContent = name;
+				schild.style.cssText = 'background:#fff;border:2px solid ' + farbeFuer(name) + ';color:' + farbeFuer(name) + ';font-weight:700;border-radius:4px;padding:0 4px;text-align:center;width:max-content';
+				L.marker(mitte, { icon: L.divIcon({ html: schild, className: '', iconSize: null }), interactive: false }).addTo(schilder);
+			}
+			ebenen.Bezirke = L.layerGroup([gruppe, schilder]).addTo(karte);
+			if (abdeckung) ebenen['Außerhalb grau'] = abdeckung.addTo(karte);
+			grenzen = gruppe.getBounds();
+			auswahl.value = 'bezirk';
+		} else {
+			auswahl.parentElement.hidden = true;
+		}
+		const punkte = L.geoJSON(firmen || { type: 'FeatureCollection', features: [] }, {
+			pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, weight: 1, color: '#222', fillOpacity: 0.9 }),
 			onEachFeature: (f, layer) => {
 				const p = f.properties, box = document.createElement('div');
 				for (const [k, v] of [['', p.name], ['', p.adresse], ['Kategorie', p.kategorie], ['Bezirk', p.bezirk], ['Priorität', p.prioritaet], ['Zuletzt gespendet', p.gespendet_zuletzt]]) {
@@ -330,15 +379,25 @@ fetch(document.getElementById('karte').dataset.quelle, { credentials: 'same-orig
 				layer.bindPopup(box);
 			}
 		}).addTo(karte);
-		if (ebene.getLayers().length) karte.fitBounds(ebene.getBounds(), { padding: [20, 20] });
+		ebenen.Firmen = punkte;
+		const einfaerben = () => punkte.eachLayer((l) => {
+			const p = l.feature.properties;
+			l.setStyle({ fillColor: auswahl.value === 'bezirk' ? farbeFuer(p.bezirk) : prioFarbe[(p.prioritaet || '').toUpperCase()] || '#777' });
+		});
+		auswahl.addEventListener('change', einfaerben);
+		einfaerben();
+		L.control.layers(null, ebenen, { collapsed: false }).addTo(karte);
+		if (punkte.getLayers().length) grenzen = grenzen ? grenzen.extend(punkte.getBounds()) : punkte.getBounds();
+		if (grenzen) karte.fitBounds(grenzen, { padding: [20, 20] });
 		else karte.setView([51.16, 10.45], 6);
+		if (!firmen) throw new Error('keine Firmen');
 	})
-	.catch((e) => { document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').'; karte.setView([51.16, 10.45], 6); });`;
+	.catch((e) => { document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').'; if (!karte.getBounds) karte.setView([51.16, 10.45], 6); });`;
 	const kopf = `<link rel="stylesheet" href="${LEAFLET_CSS}" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <script src="${LEAFLET_JS}" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>`;
 	const inhalt = `<p><a href="/">← Übersicht</a></p><h1>Karte ${html(jahr)}</h1>
-<p><small>Farben: <span style="color:#c62828">● A</span> <span style="color:#ef6c00">● B</span> <span style="color:#1565c0">● C</span> <span style="color:#777">● ohne Priorität</span></small></p>
-<div id="karte" data-quelle="${html(daten)}" style="height:70vh;border-radius:.5rem"></div><p id="fehler"></p>
+<p><small><label>Punkte färben nach <select id="faerbung"><option value="prioritaet">Priorität (A rot, B orange, C blau)</option><option value="bezirk">Bezirk</option></select></label></small></p>
+<div id="karte" data-quelle="${html(daten)}" data-bezirke="${html(bezirke)}" style="height:75vh;border-radius:.5rem"></div><p id="fehler"></p>
 <script nonce="${nonce}">${skript}</script>`;
 	return htmlAntwort(seite(`Karte ${jahr}`, inhalt, kopf), {
 		'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://tile.openstreetmap.org data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,

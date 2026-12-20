@@ -318,7 +318,7 @@ Bezirk als Linien entlang seiner Straßen (oder als Fläche) eingezeichnet ist, 
 
 Eine Firma kommt dann in den nächstgelegenen Bezirk, den die Straßenliste für ihre Straße nennt –
 wenn sie höchstens `bezirke_abstand` Meter (Standard 60) von dessen Linie entfernt ist. Eine Straße
-darf mit Karte in mehreren Bezirken stehen. Ohne Straßenliste entscheidet allein die Karte. Firmen
+darf mit Karte in mehreren Bezirken stehen. Ohne Straßenliste entscheidet allein die Karte. **Flächen** gelten unabhängig von der Straßenliste: Alles, was darin liegt, gehört zum Bezirk – praktisch für Gewerbegebiete. Liegt eine Firma zugleich an einer passenden Linie, zählt die Linie. Firmen
 an Straßen, die nahe einer Bezirkslinie liegen, aber in keiner Liste stehen, nennt der Bericht.
 
 ## Datenqualität

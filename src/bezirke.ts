@@ -161,6 +161,8 @@ function abstandZuBezirk(p: Punkt, karte: BezirksKarte, bezirk: string): number 
  * Mit Karte: Die Straßenliste nennt die möglichen Bezirke (ohne Liste: alle der Karte); die Firma
  * kommt in den nächstgelegenen davon, wenn sie höchstens `maxAbstand` Meter von dessen Linie
  * entfernt ist – so werden geteilte und nur abschnittsweise besammelte Straßen richtig zugeordnet.
+ * Sonst entscheidet eine Fläche, in der die Firma liegt – unabhängig von der Straßenliste
+ * (z. B. Gewerbegebiete, die zu einem Bezirk gehören).
  *
  * Liefert Straßen, die in der Config fehlen dürften (ohne Karte: nicht gelistet; mit Karte:
  * nicht gelistet, aber nahe an einer Bezirkslinie).
@@ -201,7 +203,11 @@ export function ordneBezirke(
 			}))
 			.filter((x) => !Number.isNaN(x.d))
 			.sort((a, b) => a.d - b.d)[0];
+		const flaeche = [...karte.flaechen.entries()].find(([, ringe]) =>
+			ringe.some((r) => innen(p, r))
+		)?.[0];
 		if (naechster && naechster.d <= maxAbstand) f.bezirk = naechster.b;
+		else if (flaeche) f.bezirk = flaeche;
 		else if (
 			kandidaten.length === 1 &&
 			!karte.linien.has(kandidaten[0]) &&

@@ -5,7 +5,8 @@ import worker, {
 	type R2Speicher,
 	leereSchluesselCache,
 	markdownZuHtml,
-	pruefeToken
+	pruefeToken,
+	VERSION
 } from '../worker/index.ts';
 
 const TEAM = 'verein.cloudflareaccess.com';
@@ -259,6 +260,12 @@ describe('Worker', () => {
 		};
 		expect((await worker.fetch(anfrage('/', t), kaputt)).status).toBe(502);
 		expect((await worker.fetch(anfrage('/x/aktuell.xlsx', t), kaputt)).status).toBe(502);
+	});
+
+	it('zeigt die Version im Footer', async () => {
+		const html = await kartenseite('haussammlung', '2026').text();
+		expect(VERSION).toMatch(/^\d+\.\d+\.\d+/);
+		expect(html).toContain('>v' + VERSION + '</a>');
 	});
 
 	it('baut ein gültiges Kartenskript mit Bezirken und grauer Abdeckung', async () => {

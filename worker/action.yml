@@ -52,6 +52,16 @@ runs:
       with:
         node-version-file: ${{ github.action_path }}/../.nvmrc
 
+    # Oberfläche (React, worker/app) bauen; wrangler kommt aus denselben Abhängigkeiten.
+    - name: Oberfläche bauen
+      shell: bash
+      working-directory: ${{ github.action_path }}/..
+      run: |
+        set -euo pipefail
+        pnpm_version=$(node -p "require('./package.json').packageManager.split('@')[1]")
+        npx -y "pnpm@${pnpm_version}" install --frozen-lockfile
+        npx -y "pnpm@${pnpm_version}" app:build
+
     - name: Worker deployen
       id: deploy
       shell: bash
@@ -92,6 +102,15 @@ runs:
           const cfg = {
             name: e.NAME,
             main: process.argv[1],
+            // Die Oberfläche wird nur über den Worker ausgeliefert, also erst nach der
+            // Login-Prüfung – nie direkt aus den Assets.
+            assets: {
+              directory: process.argv[3],
+              binding: "ASSETS",
+              run_worker_first: true,
+              html_handling: "none",
+              not_found_handling: "none"
+            },
             account_id: e.KONTO,
             compatibility_date: "2026-12-01",
             workers_dev: true,
@@ -108,13 +127,13 @@ runs:
             )
           };
           require("fs").writeFileSync(process.argv[2], JSON.stringify(cfg, null, 2));
-        ' "$GITHUB_ACTION_PATH/index.ts" "$RUNNER_TEMP/wrangler.json"
-        # wrangler-Version aus package.json (devDependency, von Dependabot aktuell gehalten).
-        wrangler_version=$(node -p "require('$GITHUB_ACTION_PATH/../package.json').devDependencies.wrangler")
-        npx -y "wrangler@${wrangler_version}" deploy --config "$RUNNER_TEMP/wrangler.json" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+        ' "$GITHUB_ACTION_PATH/index.ts" "$RUNNER_TEMP/wrangler.json" "$GITHUB_ACTION_PATH/app/dist"
+        # wrangler aus den Abhängigkeiten der Action (devDependency, von Dependabot aktuell gehalten).
+        wrangler="$GITHUB_ACTION_PATH/../node_modules/.bin/wrangler"
+        "$wrangler" deploy --config "$RUNNER_TEMP/wrangler.json" 2>&1 | tee "$RUNNER_TEMP/deploy.log"
         if [ -n "$APP_ID" ]; then
           # Schlüssel nur als verschlüsseltes Worker-Secret, nie als Variable.
-          printf '%s' "$APP_SCHLUESSEL" | npx -y "wrangler@${wrangler_version}" secret put GITHUB_APP_SCHLUESSEL --config "$RUNNER_TEMP/wrangler.json"
+          printf '%s' "$APP_SCHLUESSEL" | "$wrangler" secret put GITHUB_APP_SCHLUESSEL --config "$RUNNER_TEMP/wrangler.json"
         fi
         url=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | head -n1)
         [ -n "$url" ] || { echo "::error::Adresse des Workers nicht gefunden – ist workers.dev für das Konto eingerichtet?"; exit 1; }

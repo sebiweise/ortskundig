@@ -10,13 +10,12 @@
  *   Anwendung (aud), nicht abgelaufen. Damit bleibt die Liste geschützt, selbst wenn Access
  *   versehentlich abgeschaltet wird.
  * - Keine Zwischenspeicherung (Cache-Control: private, no-store).
+ * - Die Oberfläche (React, worker/app) liegt als Assets unter /_/app/ und wird nur hier, nach der
+ *   Login-Prüfung, ausgeliefert (assets.run_worker_first). Sie lädt ihre Daten aus /_/api/….
  */
 
-import paket from '../package.json' with { type: 'json' };
+import type { Datei, JahrDetails, Jahrgang, LaufInfo, Uebersicht } from './api-typen.ts';
 import { githubSpeicher } from './github.ts';
-
-/** Version aus package.json; wrangler bündelt sie beim Deploy mit ein. */
-export const VERSION: string = paket.version;
 
 /** Ausschnitt der R2-Schnittstelle, den der Worker nutzt. */
 export interface R2ObjektInhalt {
@@ -47,6 +46,8 @@ export interface Env {
 	ACCESS_TEAM_DOMAIN?: string;
 	/** „Application Audience (AUD) Tag“ der Access-Anwendung */
 	ACCESS_AUD?: string;
+	/** Gebaute Oberfläche (worker/app/dist); wird nur über den Worker ausgeliefert (run_worker_first). */
+	ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
 interface Jwk extends JsonWebKey {
@@ -172,52 +173,26 @@ function antwort(status: number, text: string): Response {
 	});
 }
 
-const html = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-
-interface LaufInfo {
-	titel?: string;
-	jahr?: number;
-	erstellt?: string;
-	firmen?: number;
-	neu?: number;
-	weggefallen?: number;
-	mit_email?: number;
-	prioritaet_a?: number;
-	bezirke?: Record<string, number>;
-}
-
-const link = (key: string) => `/${key.split('/').map(encodeURIComponent).join('/')}`;
-const zahl = (n: unknown) => (typeof n === 'number' ? String(n) : '–');
-const DATEIART: [RegExp, string][] = [
-	[/\.xlsx$/, 'Excel-Liste'],
-	[/serienbrief\.csv$/, 'Serienbrief (Word)'],
-	[/bericht\.md$/, 'Bericht'],
-	[/karte\.geojson$/, 'Kartendaten']
-];
-
-function seite(titel: string, inhalt: string, extraKopf = ''): string {
-	return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${html(titel)}</title>${extraKopf}
-<style>body{font-family:system-ui,sans-serif;max-width:52rem;margin:2rem auto;padding:0 1rem;line-height:1.45}
-section{border:1px solid #ddd;border-radius:.5rem;padding:.25rem 1rem 1rem;margin:1rem 0}
-.zahlen{display:flex;flex-wrap:wrap;gap:.5rem 1.5rem;margin:.5rem 0}.zahlen b{font-size:1.2rem}
-small{color:#555}code{background:#f3f3f3;padding:0 .2rem;border-radius:.2rem}button{font:inherit;padding:.4rem .9rem;cursor:pointer}</style></head>
-<body>${inhalt}<p><small>Erstellt mit <a href="https://github.com/sebiweise/ortskundig">ortskundig</a> <a href="https://github.com/sebiweise/ortskundig/releases/tag/v${html(VERSION)}">v${html(VERSION)}</a>. Daten: © OpenStreetMap-Mitwirkende, ODbL.</small></p></body></html>`;
-}
-
-function htmlAntwort(inhalt: string, extra: Record<string, string> = {}): Response {
-	return new Response(inhalt, {
-		headers: {
-			...SICHERHEIT,
-			'Content-Type': 'text/html; charset=utf-8',
-			'Content-Security-Policy':
-				"default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
-			...extra
-		}
+function json(daten: unknown, status = 200): Response {
+	return new Response(JSON.stringify(daten), {
+		status,
+		headers: { ...SICHERHEIT, 'Content-Type': 'application/json; charset=utf-8' }
 	});
 }
 
-const pfadLink = (liste: string) => liste.split('/').map(encodeURIComponent).join('/');
-const jahresLink = (liste: string, jahr: string) => `/_/jahr/${pfadLink(liste)}/${jahr}`;
+const DATEIART: [RegExp, string][] = [
+	[/\.xlsx$/, 'Excel-Liste'],
+	[/serienbrief\.csv$/, 'Serienbrief (Word)'],
+	[/bericht\.md$/, 'Bericht']
+];
+
+const dateiInfo = (d: R2Liste['objects'][number]): Datei => ({
+	key: d.key,
+	name: d.key.split('/').at(-1) ?? d.key,
+	art: DATEIART.find(([re]) => re.test(d.key))?.[1],
+	groesse: d.size,
+	hochgeladen: d.uploaded?.toISOString()
+});
 
 async function leseLauf(
 	speicherort: R2Speicher,
@@ -232,131 +207,37 @@ async function leseLauf(
 	}
 }
 
-function erstelltAm(lauf: LaufInfo | undefined, dateien: R2Liste['objects']): string {
-	const erstellt = lauf?.erstellt ? new Date(lauf.erstellt) : dateien[0]?.uploaded;
-	return erstellt
-		? erstellt.toLocaleString('de-DE', {
-				dateStyle: 'medium',
-				timeStyle: 'short',
-				timeZone: 'Europe/Berlin'
-			})
-		: '';
-}
-
-function kennzahlen(lauf: LaufInfo | undefined): string {
-	if (!lauf) return '';
-	const bezirke = Object.entries(lauf.bezirke ?? {})
-		.map(([b, n]) => `${html(b)}: ${zahl(n)}`)
-		.join(' · ');
-	return `<div class="zahlen"><span><b>${zahl(lauf.firmen)}</b> Firmen</span><span><b>${zahl(lauf.neu)}</b> neu</span><span><b>${zahl(lauf.weggefallen)}</b> weggefallen</span><span><b>${zahl(lauf.mit_email)}</b> mit E-Mail</span><span><b>${zahl(lauf.prioritaet_a)}</b> Priorität A</span></div>
-${bezirke ? `<p><small>Bezirke: ${bezirke}</small></p>` : ''}`;
-}
-
-/** Listeneinträge für die Dateien eines Jahres; der Bericht öffnet die Jahresseite, Download daneben. */
-function dateiListe(
-	liste: string,
-	jahr: string,
-	dateien: R2Liste['objects'],
-	aufJahresseite = false
-): string {
-	const eintraege = dateien
-		.map((d) => ({ d, art: DATEIART.find(([re]) => re.test(d.key))?.[1] }))
-		.filter((x) => x.art && !x.d.key.endsWith('.geojson'))
-		.map(({ d, art }) =>
-			d.key.endsWith('/bericht.md') && !aufJahresseite
-				? `<li><a href="${jahresLink(liste, jahr)}">Bericht ansehen</a> <small>(<a href="${link(d.key)}">herunterladen</a>)</small></li>`
-				: `<li><a href="${link(d.key)}">${html(art ?? '')}${aufJahresseite && art === 'Bericht' ? ' herunterladen' : ''}</a> <small>${html(d.key.split('/').at(-1) ?? '')}</small></li>`
-		)
-		.join('');
-	const karte = dateien.some((d) => d.key.endsWith('/karte.geojson'))
-		? `<li><a href="/_/karte/${pfadLink(liste)}/${jahr}">Karte</a></li>`
-		: '';
-	return eintraege + karte;
-}
-
-/**
- * Kleines Markdown für bericht.md: Überschriften, Listen, Absätze, **fett** und `code`.
- * Erst wird alles maskiert, dann werden nur diese Auszeichnungen ergänzt – Links und HTML aus
- * dem Bericht kommen nie als Markup an.
- */
-export function markdownZuHtml(md: string): string {
-	const inline = (text: string) =>
-		text
-			.split(/(`[^`]+`)/)
-			.map((teil, i) =>
-				i % 2
-					? `<code>${html(teil.slice(1, -1))}</code>`
-					: html(teil).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-			)
-			.join('');
-	const aus: string[] = [];
-	let absatz: string[] = [];
-	let liste: string[] = [];
-	const schliessen = () => {
-		if (absatz.length) aus.push(`<p>${inline(absatz.join(' '))}</p>`);
-		if (liste.length) aus.push(`<ul>${liste.map((l) => `<li>${inline(l)}</li>`).join('')}</ul>`);
-		absatz = [];
-		liste = [];
-	};
-	for (const zeile of md.split(/\r?\n/)) {
-		const ueberschrift = /^(#{1,6})\s+(.*)$/.exec(zeile);
-		const punkt = /^\s*[-*]\s+(.*)$/.exec(zeile);
-		if (ueberschrift) {
-			schliessen();
-			const ebene = Math.max(2, ueberschrift[1].length);
-			aus.push(`<h${ebene}>${inline(ueberschrift[2])}</h${ebene}>`);
-		} else if (punkt) {
-			if (absatz.length) schliessen();
-			liste.push(punkt[1]);
-		} else if (!zeile.trim()) {
-			schliessen();
-		} else {
-			if (liste.length) schliessen();
-			absatz.push(zeile.trim());
-		}
-	}
-	schliessen();
-	return aus.join('\n');
-}
-
-const BERICHT_MAX = 512 * 1024;
-
-/** Jahresseite: Bericht als Webseite, darüber die Dateien zum Herunterladen und die Karte. */
-async function jahresseite(
+/** Ein Jahr einer Liste: Kennzahlen aus lauf.json und die Dateien zum Herunterladen. */
+async function jahrgang(
 	speicherort: R2Speicher,
 	liste: string,
-	jahr: string
-): Promise<Response> {
-	const { objects: dateien } = await speicherort.list({ prefix: `${liste}/${jahr}/` });
-	if (!dateien.length) return antwort(404, 'Nicht gefunden.');
+	jahr: string,
+	dateien: R2Liste['objects']
+): Promise<Jahrgang> {
 	const lauf = await leseLauf(speicherort, dateien);
-	let bericht = '';
-	const berichtDatei = dateien.find((d) => d.key.endsWith('/bericht.md'));
-	if (berichtDatei && berichtDatei.size <= BERICHT_MAX) {
-		const objekt = await speicherort.get(berichtDatei.key);
-		if (objekt) bericht = await new Response(objekt.body).text();
-	}
-	// Die erste Überschrift des Berichts („## Firmenliste 2026“) wird zur Seitenüberschrift.
-	const erste = /^\s*#{1,6}\s+(.*)\n?/.exec(bericht);
-	const titel = erste?.[1].trim() || `${lauf?.titel ?? liste} ${jahr}`;
-	if (erste) bericht = bericht.slice(erste[0].length);
-	const inhalt = `<p><a href="/">← Übersicht</a></p><h1>${html(titel)}</h1>
-<small>${html(liste)} · erstellt ${html(erstelltAm(lauf, dateien))}</small>
-${bericht ? '' : kennzahlen(lauf)}
-<section><h2>Dateien</h2><ul>${dateiListe(liste, jahr, dateien, true)}</ul></section>
-${bericht ? `<article>${markdownZuHtml(bericht)}</article>` : '<p>Für dieses Jahr gibt es keinen Bericht.</p>'}`;
-	return htmlAntwort(seite(titel, inhalt));
+	const hat = (name: string) => dateien.some((d) => d.key.endsWith(`/${name}`));
+	return {
+		liste,
+		jahr,
+		titel: `${lauf?.titel ?? liste} ${jahr}`,
+		erstellt: lauf?.erstellt ?? dateien[0]?.uploaded?.toISOString(),
+		lauf,
+		// Nur bekannte Dateiarten; Kartendaten und lauf.json sind keine Downloads.
+		dateien: dateien.map(dateiInfo).filter((d) => d.art),
+		karte: hat('karte.geojson'),
+		bezirke: hat('bezirke.geojson')
+	};
 }
 
 /**
- * Startseite: je Liste und Jahr eine Karte mit Kennzahlen aus lauf.json und den Dateien,
- * neueste Jahre zuerst. Dateien außerhalb von <liste>/<jahr>/ stehen unten.
+ * Übersicht: je Liste und Jahr Kennzahlen und Dateien, neueste Jahre zuerst. Dateien außerhalb
+ * von <liste>/<jahr>/ stehen unter „weitere“.
  */
 async function uebersicht(
 	speicherort: R2Speicher,
 	praefix: string,
 	email: string
-): Promise<Response> {
+): Promise<Uebersicht> {
 	const eintraege: R2Liste['objects'] = [];
 	let cursor: string | undefined;
 	do {
@@ -380,140 +261,128 @@ async function uebersicht(
 	const sortiert = [...gruppen.values()]
 		.sort((a, b) => a.liste.localeCompare(b.liste, 'de') || b.jahr.localeCompare(a.jahr))
 		.slice(0, 30);
-
-	const abschnitte = await Promise.all(
-		sortiert.map(async (g) => {
-			const lauf = await leseLauf(speicherort, g.dateien);
-			return `<section><h2><a href="${jahresLink(g.liste, g.jahr)}">${html(lauf?.titel ?? g.liste)} ${html(g.jahr)}</a></h2>
-<small>${html(g.liste)} · erstellt ${html(erstelltAm(lauf, g.dateien))}</small>
-${kennzahlen(lauf)}
-<ul>${dateiListe(g.liste, g.jahr, g.dateien)}</ul></section>`;
-		})
-	);
-	const rest = weitere
-		.sort((a, b) => a.key.localeCompare(b.key, 'de'))
-		.map(
-			(o) =>
-				`<li><a href="${link(o.key)}">${html(o.key)}</a> <small>(${Math.ceil(o.size / 1024)} KB${o.uploaded ? `, ${o.uploaded.toISOString().slice(0, 10)}` : ''})</small></li>`
-		)
-		.join('');
-	return htmlAntwort(
-		seite(
-			'Listen',
-			`<h1>Listen</h1><p>Angemeldet als ${html(email || 'unbekannt')}.</p>
-${abschnitte.join('\n') || '<p>Noch keine Listen.</p>'}
-${rest ? `<h2>Weitere Dateien</h2><ul>${rest}</ul>` : ''}`
-		)
-	);
+	return {
+		email,
+		jahrgaenge: await Promise.all(
+			sortiert.map((g) => jahrgang(speicherort, g.liste, g.jahr, g.dateien))
+		),
+		weitere: weitere.sort((a, b) => a.key.localeCompare(b.key, 'de')).map(dateiInfo)
+	};
 }
 
-const LEAFLET_JS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-const LEAFLET_CSS = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+const BERICHT_MAX = 512 * 1024;
 
-/** Karte mit Leaflet und OSM-Kacheln; die Punkte kommen aus karte.geojson (ohne Kontaktdaten). */
-export function kartenseite(liste: string, jahr: string): Response {
-	const nonce = crypto.randomUUID().replaceAll('-', '');
-	const daten = `${link(`${liste}/${jahr}/karte.geojson`)}`;
-	const bezirke = `${link(`${liste}/${jahr}/bezirke.geojson`)}`;
-	// Browser-Code ohne Template-Literale, damit nichts mit dem äußeren Template kollidiert.
-	const skript = `const karte = L.map('karte');
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap-Mitwirkende' }).addTo(karte);
-const el = document.getElementById('karte');
-const prioFarbe = { A: '#c62828', B: '#ef6c00', C: '#1565c0' };
-const bezirkFarbe = {};
-const farbeFuer = (b) => {
-	if (!b) return '#777';
-	if (!bezirkFarbe[b]) bezirkFarbe[b] = 'hsl(' + Math.round((Object.keys(bezirkFarbe).length * 137.5) % 360) + ', 70%, 42%)';
-	return bezirkFarbe[b];
-};
-const laden = (url) => fetch(url, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null));
-const auswahl = document.getElementById('faerbung');
-Promise.all([laden(el.dataset.quelle), laden(el.dataset.bezirke)])
-	.then(([firmen, bezirke]) => {
-		const ebenen = {};
-		let grenzen = null;
-		if (bezirke && bezirke.features && bezirke.features.length) {
-			const namen = [...new Set(bezirke.features.map((f) => f.properties.bezirk))].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
-			namen.forEach(farbeFuer);
-			const gruppe = L.geoJSON(bezirke, {
-				style: (f) => (f.geometry.type.includes('Polygon')
-					? { color: farbeFuer(f.properties.bezirk), weight: 1, fillOpacity: 0.18 }
-					: { color: farbeFuer(f.properties.bezirk), weight: 5, opacity: 0.85 }),
-				onEachFeature: (f, layer) => layer.bindTooltip('Bezirk ' + f.properties.bezirk, { sticky: true })
-			});
-			// Alles außerhalb der Bezirksflächen grau abdecken (Flächen als Aussparungen).
-			const loecher = [];
-			for (const f of bezirke.features) {
-				const g = f.geometry;
-				const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
-				for (const poly of polys) loecher.push(poly[0].map((c) => [c[1], c[0]]));
+/** Ein Jahr mit bericht.md als Text; undefined, wenn es das Jahr nicht gibt. */
+async function jahrDetails(
+	speicherort: R2Speicher,
+	liste: string,
+	jahr: string
+): Promise<JahrDetails | undefined> {
+	const { objects: dateien } = await speicherort.list({ prefix: `${liste}/${jahr}/` });
+	if (!dateien.length) return undefined;
+	const details: JahrDetails = await jahrgang(speicherort, liste, jahr, dateien);
+	const berichtDatei = dateien.find((d) => d.key.endsWith('/bericht.md'));
+	if (berichtDatei && berichtDatei.size <= BERICHT_MAX) {
+		const objekt = await speicherort.get(berichtDatei.key);
+		if (objekt) {
+			let bericht = await new Response(objekt.body).text();
+			// Die erste Überschrift („## Firmenliste 2026“) wird zum Titel der Seite.
+			const erste = /^\s*#{1,6}\s+(.*)\n?/.exec(bericht);
+			if (erste?.[1].trim()) {
+				details.titel = erste[1].trim();
+				bericht = bericht.slice(erste[0].length);
 			}
-			const abdeckung = loecher.length
-				? L.polygon([[[-85, -180], [-85, 180], [85, 180], [85, -180]], ...loecher], { stroke: false, fillColor: '#444', fillOpacity: 0.35, interactive: false })
-				: null;
-			const schilder = L.layerGroup();
-			for (const name of namen) {
-				const teile = bezirke.features.filter((f) => f.properties.bezirk === name);
-				const flaeche = teile.find((f) => f.geometry.type.includes('Polygon')) || teile[0];
-				const mitte = L.geoJSON(flaeche).getBounds().getCenter();
-				const schild = document.createElement('div');
-				schild.className = 'bezirk-schild';
-				schild.textContent = name;
-				schild.style.cssText = 'background:#fff;border:2px solid ' + farbeFuer(name) + ';color:' + farbeFuer(name) + ';font-weight:700;border-radius:4px;padding:0 4px;text-align:center;width:max-content';
-				L.marker(mitte, { icon: L.divIcon({ html: schild, className: '', iconSize: null }), interactive: false }).addTo(schilder);
-			}
-			ebenen.Bezirke = L.layerGroup([gruppe, schilder]);
-			if (abdeckung) ebenen['Außerhalb grau'] = abdeckung;
-			grenzen = gruppe.getBounds();
-			auswahl.value = 'bezirk';
-		} else {
-			auswahl.parentElement.hidden = true;
+			details.bericht = bericht;
 		}
-		const punkte = L.geoJSON(firmen || { type: 'FeatureCollection', features: [] }, {
-			pointToLayer: (f, ll) => L.circleMarker(ll, { radius: 6, weight: 1, color: '#222', fillOpacity: 0.9 }),
-			onEachFeature: (f, layer) => {
-				const p = f.properties, box = document.createElement('div');
-				for (const [k, v] of [['', p.name], ['', p.adresse], ['Kategorie', p.kategorie], ['Bezirk', p.bezirk], ['Priorität', p.prioritaet], ['Zuletzt gespendet', p.gespendet_zuletzt]]) {
-					if (!v) continue;
-					const z = document.createElement(k ? 'div' : 'strong');
-					z.textContent = k ? k + ': ' + v : v;
-					box.append(z, document.createElement('br'));
-				}
-				layer.bindPopup(box);
-			}
-		});
-		ebenen.Firmen = punkte;
-		const einfaerben = () => punkte.eachLayer((l) => {
-			const p = l.feature.properties;
-			l.setStyle({ fillColor: auswahl.value === 'bezirk' ? farbeFuer(p.bezirk) : prioFarbe[(p.prioritaet || '').toUpperCase()] || '#777' });
-		});
-		auswahl.addEventListener('change', einfaerben);
-		einfaerben();
-		if (punkte.getLayers().length) grenzen = grenzen ? grenzen.extend(punkte.getBounds()) : punkte.getBounds();
-		// Erst die Ansicht setzen, dann die Ebenen hinzufügen: Ohne Ansicht stellt Leaflet sie zurück und
-		// zeichnet Flächen beim Laden womöglich, bevor der Renderer seine Grenzen kennt (undefined.min).
-		if (grenzen) karte.fitBounds(grenzen, { padding: [20, 20] });
-		else karte.setView([51.16, 10.45], 6);
-		for (const ebene of Object.values(ebenen)) ebene.addTo(karte);
-		L.control.layers(null, ebenen, { collapsed: false }).addTo(karte);
-		if (!firmen) throw new Error('keine Firmen');
-	})
-	.catch((e) => {
-		document.getElementById('fehler').textContent = 'Kartendaten nicht ladbar (' + e.message + ').';
-		try { karte.getCenter(); } catch { karte.setView([51.16, 10.45], 6); }
-	});`;
-	const kopf = `<link rel="stylesheet" href="${LEAFLET_CSS}" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<script src="${LEAFLET_JS}" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>`;
-	const inhalt = `<p><a href="/">← Übersicht</a> · <a href="${jahresLink(liste, jahr)}">Jahr ${html(jahr)}</a></p><h1>Karte ${html(jahr)}</h1>
-<p><small><label>Punkte färben nach <select id="faerbung"><option value="prioritaet">Priorität (A rot, B orange, C blau)</option><option value="bezirk">Bezirk</option></select></label></small></p>
-<div id="karte" data-quelle="${html(daten)}" data-bezirke="${html(bezirke)}" style="height:75vh;border-radius:.5rem"></div><p id="fehler"></p>
-<script nonce="${nonce}">${skript}</script>`;
-	return htmlAntwort(seite(`Karte ${jahr}`, inhalt, kopf), {
-		'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://tile.openstreetmap.org data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+	}
+	return details;
+}
+
+/**
+ * CSP der Oberfläche: Skripte und Styles nur vom Worker selbst (Leaflet setzt Inline-Styles),
+ * Kacheln von OpenStreetMap, Daten nur vom Worker.
+ */
+const APP_CSP =
+	"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+/** Datei der Oberfläche (worker/app) aus den Assets – erst nach geprüftem Login. */
+async function oberflaeche(env: Env, request: Request, pfad: string): Promise<Response> {
+	if (!env.ASSETS) {
+		return antwort(
+			503,
+			'Oberfläche fehlt – bitte den Worker mit der Action „worker“ neu deployen.'
+		);
+	}
+	const res = await env.ASSETS.fetch(
+		new Request(new URL(`/${pfad}`, request.url), { method: request.method })
+	);
+	if (!res.ok) return antwort(res.status === 404 ? 404 : 502, 'Nicht gefunden.');
+	const headers = new Headers(res.headers);
+	for (const [k, v] of Object.entries(SICHERHEIT)) headers.set(k, v);
+	if (pfad.startsWith('_/app/assets/')) {
+		// Dateinamen enthalten einen Hash; nur der Browser darf sie zwischenspeichern.
+		headers.set('Cache-Control', 'private, max-age=31536000, immutable');
+	}
+	if ((headers.get('Content-Type') ?? '').includes('text/html')) {
+		headers.set('Content-Security-Policy', APP_CSP);
 		// Die OSM-Kachelserver verlangen einen Referer; übertragen wird nur die Adresse des Workers.
-		'Referrer-Policy': 'strict-origin'
+		headers.set('Referrer-Policy', 'strict-origin');
+	}
+	return new Response(request.method === 'HEAD' ? null : res.body, {
+		status: res.status,
+		headers
 	});
 }
+
+/**
+ * API (/_/api/…) und Dateien aus der Quelle – erst nach geprüftem Login aufrufen. Die lokale
+ * Vorschau (pnpm app:dev) nutzt dieselbe Funktion mit Dateien von der Platte.
+ */
+export async function daten(
+	quelle: R2Speicher,
+	pfad: string,
+	url: URL,
+	email: string,
+	head = false
+): Promise<Response> {
+	const jahr = /^_\/api\/jahr\/(.+)\/(\d{4})$/.exec(pfad);
+	const praefix = url.searchParams.get('praefix') ?? '';
+	let objekt: R2ObjektInhalt | null;
+	try {
+		if (pfad === '_/api/uebersicht' && (praefix === '' || praefix.endsWith('/'))) {
+			return json(await uebersicht(quelle, praefix, email));
+		}
+		if (jahr) {
+			const details = await jahrDetails(quelle, jahr[1], jahr[2]);
+			return details ? json(details) : antwort(404, 'Nicht gefunden.');
+		}
+		if (pfad.startsWith('_/')) return antwort(404, 'Nicht gefunden.');
+		objekt = await quelle.get(pfad);
+	} catch (e) {
+		console.error((e as Error).message);
+		// Nur angemeldete Personen sehen den Grund; er enthält keine Geheimnisse.
+		return antwort(
+			502,
+			`Die Listen sind gerade nicht abrufbar. Bitte später erneut versuchen.\n\nGrund: ${(e as Error).message}`
+		);
+	}
+	if (!objekt) return antwort(404, 'Nicht gefunden.');
+	const dateiname = pfad.split('/').at(-1) ?? 'datei';
+	return new Response(head ? null : objekt.body, {
+		headers: {
+			...SICHERHEIT,
+			'Content-Type': objekt.httpMetadata?.contentType ?? 'application/octet-stream',
+			'Content-Disposition':
+				objekt.httpMetadata?.contentDisposition ??
+				`attachment; filename*=UTF-8''${encodeURIComponent(dateiname)}`,
+			'Content-Length': String(objekt.size),
+			ETag: objekt.httpEtag
+		}
+	});
+}
+
+/** Adressen, unter denen die Oberfläche eine Seite zeigt. */
+const SEITE = /^(?:|.*\/|_\/(?:jahr|karte)\/.+\/\d{4})$/;
 
 export default {
 	async fetch(request: Request, env: Env): Promise<Response> {
@@ -539,41 +408,18 @@ export default {
 			return antwort(503, 'Noch nicht eingerichtet: weder R2-Bucket noch GitHub-App konfiguriert.');
 		}
 
+		let url: URL;
 		let pfad: string;
 		try {
-			pfad = decodeURIComponent(new URL(request.url).pathname).replace(/^\/+/, '');
+			url = new URL(request.url);
+			pfad = decodeURIComponent(url.pathname).replace(/^\/+/, '');
 		} catch {
 			return antwort(400, 'Ungültige Adresse.');
 		}
-		const karte = /^_\/karte\/(.+)\/(\d{4})$/.exec(pfad);
-		if (karte) return kartenseite(karte[1], karte[2]);
-		const jahr = /^_\/jahr\/(.+)\/(\d{4})$/.exec(pfad);
-		if (pfad.startsWith('_/') && !jahr) return antwort(404, 'Nicht gefunden.');
-		let objekt: R2ObjektInhalt | null;
-		try {
-			if (jahr) return await jahresseite(quelle, jahr[1], jahr[2]);
-			if (pfad === '' || pfad.endsWith('/')) return await uebersicht(quelle, pfad, email);
-			objekt = await quelle.get(pfad);
-		} catch (e) {
-			console.error((e as Error).message);
-			// Nur angemeldete Personen sehen den Grund; er enthält keine Geheimnisse.
-			return antwort(
-				502,
-				`Die Listen sind gerade nicht abrufbar. Bitte später erneut versuchen.\n\nGrund: ${(e as Error).message}`
-			);
+		if (pfad.startsWith('_/app/')) return oberflaeche(env, request, pfad);
+		if (!pfad.startsWith('_/api/') && SEITE.test(pfad)) {
+			return oberflaeche(env, request, '_/app/index.html');
 		}
-		if (!objekt) return antwort(404, 'Nicht gefunden.');
-		const dateiname = pfad.split('/').at(-1) ?? 'datei';
-		return new Response(request.method === 'HEAD' ? null : objekt.body, {
-			headers: {
-				...SICHERHEIT,
-				'Content-Type': objekt.httpMetadata?.contentType ?? 'application/octet-stream',
-				'Content-Disposition':
-					objekt.httpMetadata?.contentDisposition ??
-					`attachment; filename*=UTF-8''${encodeURIComponent(dateiname)}`,
-				'Content-Length': String(objekt.size),
-				ETag: objekt.httpEtag
-			}
-		});
+		return daten(quelle, pfad, url, email, request.method === 'HEAD');
 	}
 };

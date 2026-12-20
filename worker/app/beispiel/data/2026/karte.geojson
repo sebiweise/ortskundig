@@ -1,0 +1,113 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Musterbäckerei Nord",
+    "adresse": "Hafenstraße 1, 27568 Bremerhaven",
+    "kategorie": "Bäckerei",
+    "bezirk": "Nord",
+    "prioritaet": "A",
+    "gespendet_zuletzt": "2025"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.581,
+     53.552
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Beispiel Autohaus GmbH",
+    "adresse": "Langer Weg 12, 27568 Bremerhaven",
+    "kategorie": "Autohaus",
+    "bezirk": "Nord",
+    "prioritaet": "B",
+    "gespendet_zuletzt": ""
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.588,
+     53.556
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Fiktiv Elektro",
+    "adresse": "Ankerplatz 3, 27568 Bremerhaven",
+    "kategorie": "Elektriker",
+    "bezirk": "Süd",
+    "prioritaet": "A",
+    "gespendet_zuletzt": "2024"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.575,
+     53.538
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Probe Apotheke",
+    "adresse": "Deichweg 7, 27568 Bremerhaven",
+    "kategorie": "Apotheke",
+    "bezirk": "Süd",
+    "prioritaet": "C",
+    "gespendet_zuletzt": ""
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.583,
+     53.534
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Testcafé am Kai",
+    "adresse": "Kaiweg 2, 27568 Bremerhaven",
+    "kategorie": "Café",
+    "bezirk": "Mitte",
+    "prioritaet": "B",
+    "gespendet_zuletzt": "2025"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.574,
+     53.546
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Demo Druckerei",
+    "adresse": "Werftstraße 20, 27568 Bremerhaven",
+    "kategorie": "Druckerei",
+    "bezirk": "Mitte",
+    "prioritaet": "C",
+    "gespendet_zuletzt": ""
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     8.579,
+     53.545
+    ]
+   }
+  }
+ ]
+}

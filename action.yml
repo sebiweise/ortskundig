@@ -22,10 +22,10 @@ inputs:
     description: "'true' = Ergebnis als Pull Request „<titel> <jahr>“ einreichen; 'false' = nur erzeugen."
     default: 'true'
   workflows-starten:
-    description: Workflows, die für den PR-Branch gestartet werden (PRs von GitHub Actions lösen keine aus), z. B. "ci.yml security.yml".
+    description: Workflows, die für den PR-Branch gestartet werden, z. B. "ci.yml security.yml". Nur nötig mit dem Standard-Token – PRs von github-actions[bot] starten keine Prüfungen. Mit dem Token einer GitHub-App leer lassen.
     default: ''
   token:
-    description: Token für Push und Pull Request.
+    description: Token für Push und Pull Request. Standard ist das Token des Workflows; mit dem Token einer GitHub-App (actions/create-github-app-token) laufen die Prüfungen im PR ohne Freigabe.
     default: ${{ github.token }}
 
 outputs:
@@ -105,7 +105,10 @@ runs:
           exit 0
         fi
         git commit -m "chore(daten): ${titel} ${JAHR}"
-        git push --force -u origin "$branch"
+        # Mit dem übergebenen Token pushen (nicht mit dem von actions/checkout): Kommt es von einer
+        # GitHub-App, starten Push und Pull Request die Prüfungen ganz normal.
+        git -c http.https://github.com/.extraheader= push --force \
+          "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/${branch}"
         {
           echo "Automatisch erzeugt mit [ortskundig](https://github.com/sebiweise/ortskundig)."
           echo "Nach dem Review mergen; die Excel-Datei liegt dann unter \`${ORDNER}/\`."

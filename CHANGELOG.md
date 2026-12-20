@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Action:** pusht den PR-Branch mit dem Input `token` statt mit dem Token von `actions/checkout`. Mit dem Token einer GitHub-App laufen die Prüfungen im Pull Request dann ohne Freigabe; README erklärt die Einrichtung.
+
 ## v1.8.0 – 2026-12-20
 
 - **worker:** Der Footer jeder Seite zeigt die ortskundig-Version, verlinkt auf die Release-Notizen.

@@ -100,6 +100,31 @@ Tipp: Mit einem Dependabot-Eintrag für `github-actions` bekommt ihr neue ortsku
 
 Outputs: `jahr`, `verzeichnis` (Ordner der Liste), `pull-request` (URL).
 
+### Prüfungen im Pull Request ohne Freigabe (GitHub-App)
+
+Pull Requests, die mit dem Standard-Token des Workflows entstehen, starten keine Prüfungen
+(oder nur nach Freigabe durch Maintainer). Abhilfe ist eine kleine eigene GitHub-App:
+
+1. GitHub → **Settings → Developer settings → GitHub Apps → New GitHub App**: Webhook aus,
+   **Repository permissions → Contents: Read and write, Pull requests: Read and write**,
+   „Only on this account“. Danach **Client ID** notieren, einen **private key** erzeugen und die App
+   unter **Install App** nur für das Daten-Repo installieren.
+2. Im Daten-Repo: Variable `BOT_CLIENT_ID`, Secret `BOT_SCHLUESSEL` (Inhalt der `.pem`-Datei).
+3. Im Workflow das Token erzeugen und übergeben, `workflows-starten` weglassen:
+
+```yaml
+- uses: actions/create-github-app-token@v3
+  id: app
+  with:
+    client-id: ${{ vars.BOT_CLIENT_ID }}
+    private-key: ${{ secrets.BOT_SCHLUESSEL }}
+- uses: sebiweise/ortskundig@v1.8.0
+  with:
+    token: ${{ steps.app.outputs.token }}
+```
+
+Für den Worker eine eigene App mit nur Lesezugriff verwenden – der Schlüssel liegt dort bei Cloudflare.
+
 ## Liste teilen (Cloudflare R2, Login per E-Mail-Code)
 
 Wer kein GitHub-Konto hat, bekommt die Liste über einen Link. Die zweite Action

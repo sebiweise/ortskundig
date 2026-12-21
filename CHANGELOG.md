@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.10.0 – 2026-12-21
+
 - **worker:** Darstellung wählbar: hell, dunkel oder wie das System (Standard), gemerkt im Browser. Statt „Angemeldet als …“ zeigt der Kopf jeder Seite einen Avatar mit E-Mail-Adresse und „Abmelden“ (beendet die Cloudflare-Access-Sitzung). Die Startseite zeigt keine Zahlen je Bezirk mehr.
 
 ## v1.9.0 – 2026-12-20

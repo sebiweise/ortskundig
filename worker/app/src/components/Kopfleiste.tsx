@@ -27,14 +27,16 @@ export function initialen(email: string): string {
 	return buchstaben.toUpperCase();
 }
 
+const THEME_ICONS = { system: Monitor, hell: Sun, dunkel: Moon } satisfies Record<Theme, unknown>;
+
 export function ThemeWahl() {
 	const [theme, setTheme] = useTheme();
-	const Symbol = theme === 'hell' ? Sun : theme === 'dunkel' ? Moon : Monitor;
+	const ThemeIcon = THEME_ICONS[theme];
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger asChild>
 				<Button variant="ghost" size="icon" aria-label="Darstellung wählen">
-					<Symbol />
+					<ThemeIcon />
 				</Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end">

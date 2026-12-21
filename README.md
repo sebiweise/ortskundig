@@ -80,7 +80,7 @@ Dankessatz – im Brief einfach als Feld an passender Stelle einfügen.
        timeout-minutes: 30
        steps:
          - uses: actions/checkout@v7
-         - uses: sebiweise/ortskundig@v1.10.0
+         - uses: sebiweise/ortskundig@v1.11.0
    ```
 
 4. In den Repo-Einstellungen unter **Actions → General → Workflow permissions** „Allow GitHub
@@ -120,7 +120,7 @@ Pull Requests, die mit dem Standard-Token des Workflows entstehen, starten keine
   with:
     client-id: ${{ vars.BOT_CLIENT_ID }}
     private-key: ${{ secrets.BOT_SCHLUESSEL }}
-- uses: sebiweise/ortskundig@v1.10.0
+- uses: sebiweise/ortskundig@v1.11.0
   with:
     token: ${{ steps.app.outputs.token }}
 ```
@@ -175,7 +175,7 @@ jobs:
     if: vars.R2_BUCKET != ''
     steps:
       - uses: actions/checkout@v7
-      - uses: sebiweise/ortskundig/hochladen@v1.10.0
+      - uses: sebiweise/ortskundig/hochladen@v1.11.0
         with:
           konto-id: ${{ vars.R2_KONTO_ID }}
           zugriffsschluessel-id: ${{ secrets.R2_ZUGRIFFSSCHLUESSEL_ID }}
@@ -253,7 +253,7 @@ jobs:
   worker:
     runs-on: ubuntu-latest
     steps:
-      - uses: sebiweise/ortskundig/worker@v1.10.0
+      - uses: sebiweise/ortskundig/worker@v1.11.0
         with:
           api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           konto-id: ${{ vars.R2_KONTO_ID }}

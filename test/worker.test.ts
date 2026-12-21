@@ -367,4 +367,24 @@ describe('markdown (Bericht)', () => {
 			punkte: [[{ art: 'text', text: '<img src=x onerror=alert(1)> [a](javascript:alert(1))' }]]
 		});
 	});
+
+	it('verlinkt nur openstreetmap.org, Kästchen werden normale Punkte', () => {
+		const ziel = 'https://www.openstreetmap.org/#map=18/51.12800/6.96800';
+		expect(markdown(`- [ ] Ring: 4 ([Karte](${ziel}))`)).toEqual([
+			{
+				art: 'liste',
+				punkte: [
+					[
+						{ art: 'text', text: 'Ring: 4 (' },
+						{ art: 'link', text: 'Karte', ziel },
+						{ art: 'text', text: ')' }
+					]
+				]
+			}
+		]);
+		for (const fremd of ['https://www.openstreetmap.org.boese.de/', 'https://boese.de/']) {
+			const text = `[a](${fremd})`;
+			expect(markdown(text)).toEqual([{ art: 'absatz', inhalt: [{ art: 'text', text }] }]);
+		}
+	});
 });

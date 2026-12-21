@@ -302,6 +302,10 @@ osm_id;name;kategorie;strasse;hausnummer;plz;ort;website;telefon;email;kontaktpe
 - **Ausblenden:** `osm_id` + `ausschliessen` = `ja`.
 - **Fehlt in OSM:** Zeile ohne `osm_id`, mit `name`, `strasse`, `hausnummer` …
 
+Wo etwas fehlen könnte, sagt der Bericht unter „Mögliche Lücken“: Er listet Straßen, an denen in
+OpenStreetMap mindestens drei Gewerbegebäude ohne Firmennamen stehen, mit Link zur Karte – als
+Checkliste zum Abgehen (nur mit Geofabrik als Quelle).
+
 Ändert sich in OSM eine `osm_id`, findet ortskundig die Firma über Name und Adresse wieder.
 Zeilen ohne Treffer stehen im Bericht unter „Ergänzungen ohne Treffer“. Besser noch:
 fehlende Firmen direkt in OpenStreetMap eintragen – davon haben alle etwas.

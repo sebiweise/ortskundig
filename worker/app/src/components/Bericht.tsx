@@ -10,6 +10,16 @@ function Text({ teile }: { teile: Inline[] }) {
 			<code key={i} className="rounded bg-muted px-1 py-0.5 text-[0.9em]">
 				{t.text}
 			</code>
+		) : t.art === 'link' ? (
+			<a
+				key={i}
+				href={t.ziel}
+				target="_blank"
+				rel="noreferrer"
+				className="text-primary underline underline-offset-2"
+			>
+				{t.text}
+			</a>
 		) : (
 			<Fragment key={i}>{t.text}</Fragment>
 		)

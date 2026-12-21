@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Anreden im Serienbrief:** Satzanfänge aus der Datenschutzerklärung („Eine Weitergabe …“) gelten nicht mehr als Kontaktperson. Die Angabe „CEO“ im Impressum wird erkannt.
+
 ## v1.13.0 – 2026-12-21
 
 - **Neu: Bezirke nur auf der Karte.** Mit `"firmen_nach_bezirk": false` bleiben die Bezirke auf der Karte sichtbar, Firmen werden ihnen aber nicht zugeordnet. Gedacht für Vereine, deren Bezirke nur für Privathaushalte gelten.

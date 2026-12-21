@@ -89,7 +89,7 @@ const EMAIL_RE =
 const TEL_RE = /(?:Telefon|Tel\.?|Fon|Phone)\s*[:.]?\s*(\+?\d[\d\s/().-]{5,}\d)/i;
 const NAME = String.raw`(?:(?:Dr|Dipl|Prof)\.[^\n]{0,10}\s)?[A-ZÄÖÜ][a-zäöüß]+(?:[- ][A-ZÄÖÜ][a-zäöüß.]+){1,3}`;
 const PERSON_RE = new RegExp(
-	String.raw`(?:Geschäftsführ(?:er|erin|ung)|Inhaber(?:in)?|Vertreten durch|Vertretungsberechtigt(?:e[rn]?)?(?: Geschäftsführer)?|` +
+	String.raw`(?:Geschäftsführ(?:er|erin|ung)|\bCEO\b|Inhaber(?:in)?|Vertreten durch|Vertretungsberechtigt(?:e[rn]?)?(?: Geschäftsführer)?|` +
 		String.raw`Verantwortlich(?: für den Inhalt)?(?: nach| gem\.?| gemäß)?[^:\n]{0,30})\s*:?\s*\n?\s*` +
 		String.raw`(${NAME}(?:\s*(?:,|und|&)\s*${NAME})*)`,
 	'g'
@@ -100,6 +100,10 @@ const BERUF =
 /** Wörter, die in Personennamen nicht vorkommen (Abteilungen, Englisch, Marketing). */
 const KEIN_NAME =
 	/\b(?:Digital|Customer|Interaction|Marketing|Management|Service|Team|Abteilung|Kundenservice|Online|Group|Holding|Media|Sales|Support|Partner|Unternehmen|Geschäftsführung|Fragen|Verarbeitung|Verantwortlicher?)\b/;
+
+/** Fließtext statt Name, z. B. „Eine Weitergabe …“ aus der Datenschutzerklärung. */
+const SATZANFANG =
+	/^(?:Der|Die|Das|Den|Dem|Des|Ein|Eine[mnrs]?|Diese[mnrs]?|Alle|Jede[mnrs]?|Keine|Für|Bei|Mit|Wir|Sie|Unsere?)\s/;
 
 /** Bereinigt eine erkannte Kontaktperson; leerer String, wenn es kein Name ist. */
 export function bereinigePerson(roh: string): string {
@@ -118,7 +122,8 @@ export function bereinigePerson(roh: string): string {
 		.replace(/\s{2,}/g, ' ')
 		.replace(/^[\s,.&]+|[\s,.&]+$/g, '')
 		.replace(/^(?:und|&)\s+|\s+(?:und|&)$/g, '');
-	if (KEIN_NAME.test(k) || SCHLECHTE_PERSON.test(k) || k.length > 80) return '';
+	if (SATZANFANG.test(k) || KEIN_NAME.test(k) || SCHLECHTE_PERSON.test(k) || k.length > 80)
+		return '';
 	// Mindestens Vor- und Nachname.
 	return /^\S+\s+\S+/.test(k) ? k : '';
 }

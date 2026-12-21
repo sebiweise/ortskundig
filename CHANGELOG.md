@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.9.0 – 2026-12-21
+
 - **Bericht:** Prüft die Bezirkskarte gegen die Straßen aus OpenStreetMap: Er warnt, wenn die Linien deutlich neben den Straßen ihrer Bezirke liegen (z. B. verschoben aus einer PDF übernommen), und nennt Straßennamen aus `bezirke`, die es im Gebiet nicht gibt – mit der wahrscheinlich gemeinten Schreibweise. Nur mit Geofabrik als Quelle.
 - **worker:** Neue Oberfläche mit React und shadcn/ui: übersichtlichere Startseite mit Kennzahlen je Jahr, Jahresseite mit Bericht und eine Karte mit Legende, Ebenen und Firmen-Popups. Adressen und Downloads bleiben gleich. Die Action `worker` baut die Oberfläche beim Deploy mit – „Worker einrichten“ nach dem Update einmal neu starten.
 

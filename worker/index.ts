@@ -14,7 +14,7 @@
  *   Login-Prüfung, ausgeliefert (assets.run_worker_first). Sie lädt ihre Daten aus /_/api/….
  */
 
-import type { Datei, JahrDetails, Jahrgang, LaufInfo, Uebersicht } from './api-typen.ts';
+import type { Datei, Ich, JahrDetails, Jahrgang, LaufInfo, Uebersicht } from './api-typen.ts';
 import { githubSpeicher } from './github.ts';
 
 /** Ausschnitt der R2-Schnittstelle, den der Worker nutzt. */
@@ -349,6 +349,7 @@ export async function daten(
 	const praefix = url.searchParams.get('praefix') ?? '';
 	let objekt: R2ObjektInhalt | null;
 	try {
+		if (pfad === '_/api/ich') return json({ email } satisfies Ich);
 		if (pfad === '_/api/uebersicht' && (praefix === '' || praefix.endsWith('/'))) {
 			return json(await uebersicht(quelle, praefix, email));
 		}

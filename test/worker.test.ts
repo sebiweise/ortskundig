@@ -318,6 +318,11 @@ describe('Worker', () => {
 		expect(datei.headers.get('Content-Disposition')).toContain('attachment');
 	});
 
+	it('nennt die angemeldete Person für den Avatar', async () => {
+		expect(await api<{ email: string }>('/_/api/ich')).toEqual({ email: 'kassierer@verein.de' });
+		expect((await worker.fetch(anfrage('/_/api/ich'), env)).status).toBe(403);
+	});
+
 	it('liefert ein Jahr mit Bericht als Text, ohne erste Überschrift', async () => {
 		const t = await token(gueltig());
 		const j = await api<JahrDetails>('/_/api/jahr/haussammlung/2026');

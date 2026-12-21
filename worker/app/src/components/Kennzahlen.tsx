@@ -4,7 +4,14 @@ import { Badge } from '@/components/ui/badge';
 
 const zahl = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('de-DE') : '–');
 
-export function Kennzahlen({ lauf }: { lauf?: LaufInfo }) {
+/** Kennzahlen eines Laufs; die Zahl je Bezirk nur mit mitBezirken (nicht auf der Startseite). */
+export function Kennzahlen({
+	lauf,
+	mitBezirken = false
+}: {
+	lauf?: LaufInfo;
+	mitBezirken?: boolean;
+}) {
 	if (!lauf) return null;
 	const werte: [string, unknown][] = [
 		['Firmen', lauf.firmen],
@@ -13,7 +20,7 @@ export function Kennzahlen({ lauf }: { lauf?: LaufInfo }) {
 		['mit E-Mail', lauf.mit_email],
 		['Priorität A', lauf.prioritaet_a]
 	];
-	const bezirke = Object.entries(lauf.bezirke ?? {});
+	const bezirke = mitBezirken ? Object.entries(lauf.bezirke ?? {}) : [];
 	return (
 		<div className="space-y-3">
 			<dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">

@@ -1,5 +1,7 @@
 # ortskundig
 
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=sebiweise_ortskundig&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=sebiweise_ortskundig)
+
 Erzeugt eine **Liste aller Betriebe eines Ortes** aus OpenStreetMap: mit Adresse, Website,
 E-Mail, Telefon und Kontaktperson aus dem Impressum, abgeglichen mit der Liste des Vorjahres.
 Gedacht für Vereine, Feuerwehren, Schulfördervereine und alle, die einmal im Jahr die

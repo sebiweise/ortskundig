@@ -6,6 +6,7 @@
 ## Unveröffentlicht
 
 - **Neu: Bezirke nur auf der Karte.** Mit `"firmen_nach_bezirk": false` bleiben die Bezirke auf der Karte sichtbar, Firmen werden ihnen aber nicht zugeordnet. Gedacht für Vereine, deren Bezirke nur für Privathaushalte gelten.
+- **Anreden im Serienbrief:** Überschriften wie „Häufige Fragen“ gelten nicht mehr als Kontaktperson. Vorangestellte Wörter wie „Geschäftsführer“ und angehängte Straßen werden entfernt.
 
 ## v1.12.0 – 2026-12-21
 

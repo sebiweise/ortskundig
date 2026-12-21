@@ -99,7 +99,7 @@ const BERUF =
 	/(?:^|\s)(?:Rechtsanw(?:alt|ältin|älte)|Steuerberater(?:in)?|Notar(?:in)?|Zahnärzt(?:in|e)?|Ärzt(?:in|e)|Apotheker(?:in)?|Architekt(?:in)?|Inh\.|[A-ZÄÖÜ][a-zäöüß]*meister(?:in)?)(?=\s|$)/g;
 /** Wörter, die in Personennamen nicht vorkommen (Abteilungen, Englisch, Marketing). */
 const KEIN_NAME =
-	/\b(?:Digital|Customer|Interaction|Marketing|Management|Service|Team|Abteilung|Kundenservice|Online|Group|Holding|Media|Sales|Support|Partner|Unternehmen|Geschäftsführung)\b/;
+	/\b(?:Digital|Customer|Interaction|Marketing|Management|Service|Team|Abteilung|Kundenservice|Online|Group|Holding|Media|Sales|Support|Partner|Unternehmen|Geschäftsführung|Fragen|Verarbeitung|Verantwortlicher?)\b/;
 
 /** Bereinigt eine erkannte Kontaktperson; leerer String, wenn es kein Name ist. */
 export function bereinigePerson(roh: string): string {
@@ -111,7 +111,10 @@ export function bereinigePerson(roh: string): string {
 			''
 		)
 		.replace(BERUF, ' ')
+		.replace(/^\s*(?:(?:Geschäftsführer(?:in)?|Inhaber(?:in)?|Nachfolger(?:in)?)\s+)+/, '')
 		.replace(/^\s*(?:Herrn?|Frau)\s+/, '')
+		// angehängte Anschrift: „Kirstin Haarich, Hans-Böckler Str“
+		.replace(/,\s*[^,]*\s(?:Str|Straße|Weg|Ring|Allee|Platz)\b.*$/s, '')
 		.replace(/\s{2,}/g, ' ')
 		.replace(/^[\s,.&]+|[\s,.&]+$/g, '')
 		.replace(/^(?:und|&)\s+|\s+(?:und|&)$/g, '');

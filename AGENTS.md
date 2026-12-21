@@ -34,6 +34,7 @@ src/cli.ts           Ablauf, Argumente, Bericht; Geofabrik → Rückfall Overpas
 src/geofabrik.ts     Auszug laden (MD5), Gebiet aus Grenzen, osmium extract/tags-filter/export
 src/overpass.ts      Gebiet und Abfrage für Overpass, Server-Fallback, remark-Prüfung
 src/firmen.ts        OSM → Firmen, Dubletten, Adressen, ergaenzungen.csv, Sortierung
+src/luecken.ts       Hinweis im Bericht: Straßen mit Gewerbegebäuden ohne bekannte Firma
 src/impressum.ts     Impressum finden, Kontakt extrahieren, Zeitbudget, kontakt_quelle
 src/robots.ts        robots.txt (einmal pro Host)
 src/agent.ts         User-Agent (Projekt-URL + kontakt aus der Config)

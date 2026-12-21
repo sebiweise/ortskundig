@@ -48,6 +48,7 @@ import { ladeConfig } from './config.ts';
 import { elementeZuFirmen, mischeErgaenzungen, sortiere } from './firmen.ts';
 import { fehlerText, osmAusGeofabrik } from './geofabrik.ts';
 import { anredeName, liesAlle, wendeImpressumAn } from './impressum.ts';
+import { berichtLuecken, findeLuecken, type Gewerbegebaeude } from './luecken.ts';
 import { baueQuery, bestimmeGebiet, overpass } from './overpass.ts';
 import type { Config, Firma, OsmElement } from './typen.ts';
 
@@ -74,6 +75,8 @@ async function ladeOsm(
 	beschreibung: string;
 	/** nur mit Geofabrik: benannte Straßen für die Prüfung der Bezirkskarte */
 	strassen?: { linien: OsmStrassen; namen: string[] };
+	/** nur mit Geofabrik: unbenannte Gewerbegebäude für den Hinweis auf Lücken */
+	gewerbegebaeude?: Gewerbegebaeude[];
 }> {
 	if (quelle === 'overpass' || (!cfg.geofabrik && quelle !== 'geofabrik'))
 		return ausOverpass(cfg, verzeichnis);
@@ -153,6 +156,10 @@ async function main(): Promise<void> {
 				: undefined,
 		unbekannt: osmDaten.strassen ? unbekannteStrassen(cfg.bezirke, osmDaten.strassen.namen) : []
 	};
+	const luecken =
+		osmDaten.gewerbegebaeude && osmDaten.strassen
+			? findeLuecken(osmDaten.gewerbegebaeude, osmDaten.elements, firmen, osmDaten.strassen)
+			: [];
 	const bezirksNamen = [
 		...Object.keys(cfg.bezirke),
 		...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
@@ -201,6 +208,7 @@ async function main(): Promise<void> {
 		'',
 		`Dateien: \`data/${jahr}/\``,
 		...berichtBezirke(firmen, bezirksNamen, ohneBezirkStrassen, pruefung, cfg.bezirke_karte),
+		...berichtLuecken(luecken),
 		...berichtRuecklauf(
 			rueckblick(ergaenzungen),
 			data,

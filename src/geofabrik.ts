@@ -6,7 +6,7 @@
  * Ablauf mit osmium:
  *   1. Gebiet bestimmen: gebiet.geojson, sonst Grenzen (boundary=administrative) aus dem Auszug
  *   2. osmium extract -p gebiet  → nur das Gebiet
- *   3. osmium tags-filter        → nur Objekte mit Name oder Hausnummer
+ *   3. osmium tags-filter        → nur Objekte mit Name oder Hausnummer, dazu Gewerbegebäude
  *   4. osmium export geojsonseq  → Features, die hier zu OsmElement werden
  */
 import { createHash } from 'node:crypto';
@@ -18,6 +18,8 @@ import type { ReadableStream as WebStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
 import { userAgent } from './agent.ts';
 import { normalisiereStrasse, type OsmStrassen, type Punkt } from './bezirke.ts';
+import { BETRIEB_GEBAEUDE } from './firmen.ts';
+import { type Gewerbegebaeude, gewerbegebaeudeAus } from './luecken.ts';
 import type { Config, OsmElement } from './typen.ts';
 
 export const GEOFABRIK = 'https://download.geofabrik.de';
@@ -281,6 +283,7 @@ export async function osmAusGeofabrik(
 	elements: OsmElement[];
 	beschreibung: string;
 	strassen: { linien: OsmStrassen; namen: string[] };
+	gewerbegebaeude: Gewerbegebaeude[];
 }> {
 	const datei = (n: string) => path.join(arbeitsordner, n);
 	const auszug = cfg.geofabrik as string;
@@ -337,6 +340,7 @@ export async function osmAusGeofabrik(
 		datei('gebiet.osm.pbf'),
 		'nwr/name',
 		'nwr/addr:housenumber',
+		`wr/building=${BETRIEB_GEBAEUDE.join(',')}`,
 		'-o',
 		datei('gefiltert.osm.pbf')
 	]);
@@ -353,6 +357,8 @@ export async function osmAusGeofabrik(
 
 	const objekte = leseGeojsonSeq(readFileSync(datei('objekte.geojsonseq'), 'utf8'));
 	const elements = objekte
+		// Gewerbegebäude ohne Name und Hausnummer dienen nur der Suche nach Lücken.
+		.filter((f) => f.properties?.name || f.properties?.['addr:housenumber'])
 		.map(featureZuElement)
 		.filter((e): e is OsmElement => e !== undefined)
 		// „smart“ übernimmt Gebäude und Flächen am Rand vollständig; ihr Mittelpunkt muss im Gebiet liegen.
@@ -364,6 +370,12 @@ export async function osmAusGeofabrik(
 	return {
 		elements,
 		beschreibung: `${beschreibung} (Geofabrik ${auszug})`,
-		strassen: strassenAus(objekte)
+		strassen: strassenAus(objekte),
+		gewerbegebaeude: gewerbegebaeudeAus(
+			objekte.filter((f) => {
+				const mitte = mittelpunkt(f.geometry);
+				return mitte !== undefined && imGebiet(mitte, gebiet.geometry);
+			})
+		)
 	};
 }

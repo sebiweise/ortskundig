@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Bericht:** Neuer Abschnitt „Mögliche Lücken“: nennt Straßen, an denen in OpenStreetMap mehrere Gewerbegebäude ohne Firmennamen stehen, mit Hausnummern und Link zur Karte. Dort fehlen vermutlich Betriebe in der Liste. Nur mit Geofabrik als Quelle.
+
 ## v1.10.0 – 2026-12-21
 
 - **worker:** Darstellung wählbar: hell, dunkel oder wie das System (Standard), gemerkt im Browser. Statt „Angemeldet als …“ zeigt der Kopf jeder Seite einen Avatar mit E-Mail-Adresse und „Abmelden“ (beendet die Cloudflare-Access-Sitzung). Die Startseite zeigt keine Zahlen je Bezirk mehr.

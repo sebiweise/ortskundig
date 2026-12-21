@@ -117,7 +117,7 @@ export const bezirkeDerKarte = (k: BezirksKarte) =>
 	);
 
 /** Abstand in Metern (lokal eben gerechnet – für ein Stadtgebiet genau genug). */
-function abstand(p: Punkt, teile: Punkt[][]): number {
+export function abstand(p: Punkt, teile: Punkt[][]): number {
 	const kx = 111_320 * Math.cos((p[1] * Math.PI) / 180);
 	const ky = 110_540;
 	let best = Infinity;
@@ -137,7 +137,7 @@ function abstand(p: Punkt, teile: Punkt[][]): number {
 	return best;
 }
 
-function innen(p: Punkt, ring: Punkt[]): boolean {
+export function innen(p: Punkt, ring: Punkt[]): boolean {
 	let drin = false;
 	for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
 		const [xi, yi] = ring[i];

@@ -41,6 +41,7 @@ export function pruefeConfig(roh: unknown): Config {
 		geofabrik: text('geofabrik', false),
 		kontakt: text('kontakt', false),
 		impressum: c.impressum === undefined ? true : (c.impressum as boolean),
+		overture: c.overture === undefined ? false : (c.overture as boolean),
 		titel: text('titel', false) || 'Firmenliste',
 		bezirke: {},
 		bezirke_karte: text('bezirke_karte', false) || undefined,
@@ -80,6 +81,9 @@ export function pruefeConfig(roh: unknown): Config {
 		}
 	}
 	if (typeof cfg.impressum !== 'boolean') fehler.push('„impressum“ muss true oder false sein.');
+	if (typeof cfg.overture !== 'boolean') fehler.push('„overture“ muss true oder false sein.');
+	else if (cfg.overture && !cfg.geofabrik)
+		fehler.push('„overture“ braucht auch „geofabrik“ (daraus kommt die Grenze des Gebiets).');
 	if (cfg.geofabrik && !/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(cfg.geofabrik)) {
 		fehler.push(
 			'„geofabrik“ muss ein Pfad von download.geofabrik.de ohne Endung sein, z. B. "europe/germany/bremen".'

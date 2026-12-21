@@ -281,6 +281,29 @@ export interface VerwaisteErgaenzung {
  * OSM fehlen. Passt die osm_id nicht mehr (z. B. Punkt in OSM zu Gebäude umgewandelt),
  * wird über Name und Adresse gesucht; was gar nicht passt, kommt in `verwaist`.
  */
+/**
+ * Firmen aus ergaenzungen.csv haben keine Koordinaten. Kennt OSM ihre Hausadresse, bekommen sie
+ * deren Position – damit stehen sie auf der Karte und die Bezirkskarte kann sie zuordnen.
+ */
+export function ergaenzePositionen(firmen: Firma[], elements: OsmElement[]): void {
+	const adresse = (strasse: string, hausnummer: string) =>
+		vergleichsSchluessel('', strasse, hausnummer);
+	const positionen = new Map<string, [number, number]>();
+	for (const e of elements) {
+		const t = e.tags ?? {};
+		const pos = koordinaten(e);
+		if (pos && t['addr:street'] && t['addr:housenumber'])
+			positionen.set(adresse(t['addr:street'], t['addr:housenumber']), pos);
+	}
+	for (const f of firmen) {
+		if (f.lat || !f.strasse || !f.hausnummer) continue;
+		const pos = positionen.get(adresse(f.strasse, f.hausnummer));
+		if (!pos) continue;
+		f.lat = pos[0].toFixed(6);
+		f.lon = pos[1].toFixed(6);
+	}
+}
+
 export function mischeErgaenzungen(
 	firmen: Firma[],
 	zeilen: Record<string, string>[],

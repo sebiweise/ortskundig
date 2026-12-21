@@ -53,6 +53,8 @@ export interface Config {
 	kontakt?: string;
 	/** Impressen der Websites auslesen (Standard: ja). */
 	impressum: boolean;
+	/** Firmen aus Overture Maps, die in OSM fehlen, in vorschlaege.csv vorschlagen (Standard: nein). */
+	overture: boolean;
 	/** Überschrift im Bericht, z. B. „Firmenliste Haussammlung“. */
 	titel: string;
 	/** Sammelbezirke: Bezirk → Straßen (optional mit Hausnummernbereich, z. B. "Hauptstraße 1-99"). */

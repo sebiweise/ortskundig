@@ -45,6 +45,10 @@ jobs:
           echo "Firmen: $anzahl"
           test -s "$ORDNER/Firmenliste Beispiel ${JAHR}.xlsx"
           grep -q "Geofabrik europe/germany/bremen" "$ORDNER/bericht.md"
+          vorschlaege=$(( $(wc -l < "$ORDNER/vorschlaege.csv") - 1 ))
+          echo "Vorschläge: $vorschlaege"
+          grep -q "Vorschläge aus Overture Maps" "$ORDNER/bericht.md"
+          [ "$vorschlaege" -gt 100 ] || { echo "::error::Zu wenige Vorschläge ($vorschlaege) – Overture-Abfrage prüfen."; exit 1; }
           [ "$anzahl" -gt 300 ] || { echo "::error::Zu wenige Firmen ($anzahl) – Auszug oder Filter prüfen."; exit 1; }
 
   hochladen:

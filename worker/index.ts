@@ -183,7 +183,8 @@ function json(daten: unknown, status = 200): Response {
 const DATEIART: [RegExp, string][] = [
 	[/\.xlsx$/, 'Excel-Liste'],
 	[/serienbrief\.csv$/, 'Serienbrief (Word)'],
-	[/bericht\.md$/, 'Bericht']
+	[/bericht\.md$/, 'Bericht'],
+	[/vorschlaege\.csv$/, 'Vorschläge']
 ];
 
 const dateiInfo = (d: R2Liste['objects'][number]): Datei => ({

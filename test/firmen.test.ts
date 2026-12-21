@@ -23,6 +23,7 @@ const cfg: Config = {
 	ort: 'Langenfeld',
 	plz_standard: '40764',
 	impressum: true,
+	overture: false,
 	titel: 'Firmenliste',
 	bezirke: {},
 	bezirke_abstand: 60

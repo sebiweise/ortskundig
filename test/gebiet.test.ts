@@ -15,6 +15,7 @@ const cfg: Config = {
 	ausschluss_kategorien: [],
 	ort: 'Langenfeld',
 	impressum: true,
+	overture: false,
 	titel: 'Firmenliste',
 	bezirke: {},
 	bezirke_abstand: 60

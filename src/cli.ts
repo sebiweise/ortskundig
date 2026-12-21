@@ -45,11 +45,21 @@ import {
 import { SERIENBRIEF_FELDER, serienbrief } from './serienbrief.ts';
 import { normalisiereTelefon } from './telefon.ts';
 import { ladeConfig } from './config.ts';
-import { elementeZuFirmen, mischeErgaenzungen, sortiere } from './firmen.ts';
-import { fehlerText, osmAusGeofabrik } from './geofabrik.ts';
+import { elementeZuFirmen, ergaenzePositionen, mischeErgaenzungen, sortiere } from './firmen.ts';
+import { fehlerText, type Geometrie, osmAusGeofabrik } from './geofabrik.ts';
 import { anredeName, liesAlle, wendeImpressumAn } from './impressum.ts';
 import { berichtLuecken, findeLuecken, type Gewerbegebaeude } from './luecken.ts';
 import { baueQuery, bestimmeGebiet, overpass } from './overpass.ts';
+import {
+	berichtVorschlaege,
+	findeVorschlaege,
+	ladeOverture,
+	type OvertureOrt,
+	positionenAusOverture,
+	pruefeVorschlaege,
+	sortiereVorschlaege,
+	VORSCHLAG_FELDER
+} from './overture.ts';
 import type { Config, Firma, OsmElement } from './typen.ts';
 
 async function mitImpressum(firmen: Firma[]): Promise<void> {
@@ -77,6 +87,8 @@ async function ladeOsm(
 	strassen?: { linien: OsmStrassen; namen: string[] };
 	/** nur mit Geofabrik: unbenannte Gewerbegebäude für den Hinweis auf Lücken */
 	gewerbegebaeude?: Gewerbegebaeude[];
+	/** nur mit Geofabrik: Grenze des Gebiets für Overture Maps */
+	gebiet?: Geometrie;
 }> {
 	if (quelle === 'overpass' || (!cfg.geofabrik && quelle !== 'geofabrik'))
 		return ausOverpass(cfg, verzeichnis);
@@ -89,6 +101,22 @@ async function ladeOsm(
 		console.error(`Geofabrik fehlgeschlagen: ${fehlerText(e)}
 → Versuche Overpass.`);
 		return ausOverpass(cfg, verzeichnis);
+	} finally {
+		rmSync(arbeitsordner, { recursive: true, force: true });
+	}
+}
+
+/** Budget für alle Website-Abfragen eines Laufs: erst Impressen, der Rest für Vorschläge. */
+const WEBSITES_MS = 12 * 60_000;
+
+/** Orte aus Overture Maps; scheitert das, entsteht die Liste trotzdem und der Bericht sagt es. */
+async function overtureOrte(gebiet: Geometrie): Promise<{ orte: OvertureOrt[]; fehler?: string }> {
+	const arbeitsordner = mkdtempSync(path.join(tmpdir(), 'ortskundig-'));
+	try {
+		return { orte: await ladeOverture(gebiet, arbeitsordner) };
+	} catch (e) {
+		console.error(`Overture Maps fehlgeschlagen: ${fehlerText(e)}`);
+		return { orte: [], fehler: fehlerText(e) };
 	} finally {
 		rmSync(arbeitsordner, { recursive: true, force: true });
 	}
@@ -131,13 +159,18 @@ async function main(): Promise<void> {
 	const gemischt = mischeErgaenzungen(osm.firmen, ergaenzungen, cfg.ort, jahr);
 	let firmen = gemischt.firmen;
 	if (!firmen.length) throw new Error('Keine Firmen gefunden – Gebiet prüfen.');
-	if (cfg.impressum && !values['ohne-impressum'] && !values['input-json'])
-		await mitImpressum(firmen);
+	const mitWebsites = cfg.impressum && !values['ohne-impressum'] && !values['input-json'];
+	const websitesEnde = Date.now() + WEBSITES_MS;
+	if (mitWebsites) await mitImpressum(firmen);
 	for (const f of firmen) f.kontakt_quelle ||= f.email || f.telefon ? 'OSM' : '';
 	for (const f of firmen) {
 		f.anrede_name ||= anredeName(f.kontaktperson);
 		f.telefon = normalisiereTelefon(f.telefon);
 	}
+	ergaenzePositionen(firmen, osmDaten.elements);
+	const overture =
+		cfg.overture && osmDaten.gebiet ? await overtureOrte(osmDaten.gebiet) : undefined;
+	if (overture) positionenAusOverture(firmen, overture.orte, cfg.ort);
 	firmen = sortiere(firmen);
 	let bezirksKarte: BezirksKarte | undefined;
 	if (cfg.bezirke_karte) {
@@ -160,6 +193,17 @@ async function main(): Promise<void> {
 		osmDaten.gewerbegebaeude && osmDaten.strassen
 			? findeLuecken(osmDaten.gewerbegebaeude, osmDaten.elements, firmen, osmDaten.strassen)
 			: [];
+	const vorschlaege = overture
+		? findeVorschlaege(overture.orte, firmen, osmDaten.elements, ergaenzungen, cfg)
+		: [];
+	if (vorschlaege.length && mitWebsites) {
+		console.log(`Prüfe ${vorschlaege.filter((v) => v.website).length} Vorschläge …`);
+		await pruefeVorschlaege(
+			vorschlaege,
+			luecken.map((l) => l.strasse),
+			websitesEnde
+		);
+	}
 	const bezirksNamen = [
 		...Object.keys(cfg.bezirke),
 		...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
@@ -175,6 +219,12 @@ async function main(): Promise<void> {
 	schreibeCsv(path.join(ziel, 'neu.csv'), neu);
 	schreibeCsv(path.join(ziel, 'weggefallen.csv'), weg);
 	schreibeCsv(path.join(ziel, 'serienbrief.csv'), serienbrief(firmen, jahr), SERIENBRIEF_FELDER);
+	if (overture && !overture.fehler)
+		schreibeCsv(
+			path.join(ziel, 'vorschlaege.csv'),
+			sortiereVorschlaege(vorschlaege),
+			VORSCHLAG_FELDER
+		);
 	writeFileSync(path.join(ziel, 'karte.geojson'), JSON.stringify(karte(firmen)));
 	// Bezirke mit ablegen, damit die Karte im Worker sie zeigen kann (nur Geometrie und Namen).
 	if (bezirksKarte && cfg.bezirke_karte) {
@@ -209,6 +259,16 @@ async function main(): Promise<void> {
 		`Dateien: \`data/${jahr}/\``,
 		...berichtBezirke(firmen, bezirksNamen, ohneBezirkStrassen, pruefung, cfg.bezirke_karte),
 		...berichtLuecken(luecken),
+		...(overture?.fehler
+			? [
+					'',
+					'### ⚠️ Keine Vorschläge aus Overture Maps',
+					'',
+					`Die Abfrage ist gescheitert, die Liste selbst ist vollständig: ${overture.fehler}`
+				]
+			: overture
+				? berichtVorschlaege(vorschlaege)
+				: []),
 		...berichtRuecklauf(
 			rueckblick(ergaenzungen),
 			data,

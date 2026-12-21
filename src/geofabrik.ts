@@ -26,7 +26,7 @@ export const GEOFABRIK = 'https://download.geofabrik.de';
 
 type Position = [number, number];
 type Ring = Position[];
-interface Geometrie {
+export interface Geometrie {
 	type: string;
 	coordinates: unknown;
 }
@@ -136,7 +136,7 @@ export function leseGeojsonSeq(text: string): Feature[] {
 		.map((z) => JSON.parse(z) as Feature);
 }
 
-function ringe(g: Geometrie | null): Ring[] {
+export function ringe(g: Geometrie | null): Ring[] {
 	if (g?.type === 'Polygon') return [(g.coordinates as Ring[])[0]];
 	if (g?.type === 'MultiPolygon') return (g.coordinates as Ring[][]).map((p) => p[0]);
 	return [];
@@ -284,6 +284,7 @@ export async function osmAusGeofabrik(
 	beschreibung: string;
 	strassen: { linien: OsmStrassen; namen: string[] };
 	gewerbegebaeude: Gewerbegebaeude[];
+	gebiet: Geometrie;
 }> {
 	const datei = (n: string) => path.join(arbeitsordner, n);
 	const auszug = cfg.geofabrik as string;
@@ -371,6 +372,7 @@ export async function osmAusGeofabrik(
 		elements,
 		beschreibung: `${beschreibung} (Geofabrik ${auszug})`,
 		strassen: strassenAus(objekte),
+		gebiet: gebiet.geometry as Geometrie,
 		gewerbegebaeude: gewerbegebaeudeAus(
 			objekte.filter((f) => {
 				const mitte = mittelpunkt(f.geometry);

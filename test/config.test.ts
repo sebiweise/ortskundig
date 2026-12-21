@@ -66,3 +66,12 @@ describe('ortskundig.schema.json', () => {
 		expect(() => pruefeConfig(beispiel)).not.toThrow();
 	});
 });
+
+describe('overture', () => {
+	it('ist aus und braucht geofabrik', () => {
+		expect(pruefeConfig(gueltig).overture).toBe(false);
+		expect(pruefeConfig({ ...gueltig, geofabrik: 'europe/x', overture: true }).overture).toBe(true);
+		expect(() => pruefeConfig({ ...gueltig, overture: true })).toThrow(/braucht auch „geofabrik“/);
+		expect(() => pruefeConfig({ ...gueltig, overture: 'ja' })).toThrow(/„overture“ muss true/);
+	});
+});

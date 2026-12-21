@@ -4,6 +4,7 @@
 	"stadt": "Bremerhaven",
 	"ort": "Bremerhaven",
 	"geofabrik": "europe/germany/bremen",
+	"overture": true,
 	"kontakt": "ortskundig E2E-Test",
 	"amenity": ["restaurant", "cafe", "fast_food", "pharmacy", "fuel", "bank"],
 	"tourism": ["hotel"],

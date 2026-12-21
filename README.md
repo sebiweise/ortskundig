@@ -20,6 +20,7 @@ Pro Jahr ein Ordner `data/<jahr>/`:
 | `firmen.csv`                 | Alle Firmen (Semikolon), Grundlage für den Vorjahresvergleich                 |
 | `neu.csv`, `weggefallen.csv` | Unterschiede zum Vorjahr                                                      |
 | `serienbrief.csv`            | Empfänger für den Seriendruck in Word (siehe unten)                           |
+| `vorschlaege.csv`            | Mögliche Firmen, die in OSM fehlen (nur mit `overture`, siehe unten)          |
 | `karte.geojson`              | Punkte für die Karte im Worker – ohne Kontaktdaten                            |
 | `lauf.json`                  | Kennzahlen des Laufs für die Startseite des Workers                           |
 | `bericht.md`                 | Zusammenfassung, steht auch im Pull Request                                   |
@@ -98,6 +99,7 @@ Tipp: Mit einem Dependabot-Eintrag für `github-actions` bekommt ihr neue ortsku
 | `jahr`              | aktuelles Jahr    | Jahr der Liste                                                                           |
 | `impressum`         | `true`            | `false` = keine Websites abrufen                                                         |
 | `pull-request`      | `true`            | `false` = nur erzeugen (z. B. um die Dateien selbst weiterzuverarbeiten)                 |
+| `overture`          | `false`           | `true` = fehlende Firmen aus Overture Maps vorschlagen (siehe unten)                     |
 | `workflows-starten` | –                 | z. B. `ci.yml security.yml`: für den PR-Branch starten (PRs von Actions lösen keine aus) |
 
 Outputs: `jahr`, `verzeichnis` (Ordner der Liste), `pull-request` (URL).
@@ -364,6 +366,33 @@ Quelle):
   PDF oder einem Bild übertragen wurde und dabei verschoben oder falsch skaliert ist.
 - **Straßennamen:** Namen aus `bezirke`, die es im Gebiet nicht gibt, listet er mit der
   wahrscheinlich gemeinten Schreibweise auf, z. B. „A.-Stader-Straße“ → „August-Stader-Straße“.
+
+## Fehlende Firmen: Vorschläge aus Overture Maps
+
+Gerade in Gewerbegebieten sind viele Firmen nicht in OpenStreetMap eingetragen. Mit
+
+```json
+"overture": true
+```
+
+sucht ortskundig sie in [Overture Maps](https://overturemaps.org), einem offenen Datensatz mit
+Firmenstandorten, und schreibt sie nach `data/<jahr>/vorschlaege.csv`. Das geht nur zusammen mit
+`geofabrik`. Die Daten können veraltet sein, deshalb kommt **nichts davon von selbst in die Liste**:
+
+1. ortskundig lässt weg, was schon in der Liste oder in OSM steht, geschlossen ist oder kein Betrieb
+   ist (Ämter, Schulen, Kirchen, Vereine).
+2. Es sucht die Adresse auf der Website der Firma. Das Ergebnis steht in der Spalte `pruefung`;
+   „Adresse bestätigt“ steht oben. Die anderen sind nicht unbedingt falsch: Viele Websites sind nicht
+   erreichbar oder nennen nur den Hauptsitz.
+3. **Übernehmen:** Zeile nach `ergaenzungen.csv` kopieren. Die ersten 16 Spalten sind dieselben, der
+   Rest darf mit. Beim nächsten Lauf steht die Firma in der Liste, mit Kontakt aus dem Impressum.
+4. **Ablehnen:** Zeile genauso kopieren und bei `ausschliessen` „ja“ eintragen. Dann taucht sie nicht
+   wieder auf.
+
+Für alle Websites zusammen gilt das Zeitbudget von 12 Minuten: erst eure Firmen, dann die Vorschläge
+an Straßen mit Lücken. Was nicht mehr hineinpasst, ist mit „nicht geprüft“ markiert.
+
+Daten: © [Overture Maps Foundation](https://docs.overturemaps.org/attribution/), CDLA-Permissive-2.0.
 
 ## Datenqualität
 

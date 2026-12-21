@@ -182,21 +182,27 @@ export function werteAus(
 const IMPRESSUM_LINK = /impressum|imprint|legal[-_ ]?notice/i;
 const IMPRESSUM_TEXT = /impressum|angaben gem|§\s*5|anbieterkennzeichnung/i;
 
-export async function liesImpressum(
+type Fehlschlag = 'Website nicht erreichbar' | 'robots.txt verbietet Abruf';
+
+/** Startseite und, wenn vorhanden, Impressum einer Website als Text. */
+async function ladeSeiten(
 	website: string,
-	robots = new RobotsCache(browserAgent())
-): Promise<ImpressumErgebnis> {
+	robots: RobotsCache
+): Promise<
+	Fehlschlag | { start: { url: string; text: string }; impressum?: { url: string; text: string } }
+> {
 	let url = website.trim();
 	if (!/^https?:\/\//.test(url)) url = `https://${url}`;
 	try {
-		if (!(await robots.erlaubt(url))) return { impressum_status: 'robots.txt verbietet Abruf' };
+		if (!(await robots.erlaubt(url))) return 'robots.txt verbietet Abruf';
 	} catch {
-		return { impressum_status: 'Website nicht erreichbar' }; // ungültige URL
+		return 'Website nicht erreichbar'; // ungültige URL
 	}
-	const start = await hole(url);
-	if (!start) return { impressum_status: 'Website nicht erreichbar' };
+	const seite1 = await hole(url);
+	if (!seite1) return 'Website nicht erreichbar';
 
-	const root = dom(start.html);
+	const root = dom(seite1.html);
+	const start = { url: seite1.url, text: text(root) };
 	const link = root
 		.querySelectorAll('a')
 		.find((a) => IMPRESSUM_LINK.test(`${a.getAttribute('href') ?? ''} ${a.text}`))
@@ -218,15 +224,65 @@ export async function liesImpressum(
 		if (!seite) continue;
 		const inhalt = text(dom(seite.html));
 		if (IMPRESSUM_TEXT.test(inhalt)) {
-			return { ...werteAus(inhalt, seite.url), impressum_url: seite.url, impressum_status: 'ok' };
+			return { start, impressum: { url: seite.url, text: inhalt } };
 		}
+	}
+	return { start };
+}
+
+export async function liesImpressum(
+	website: string,
+	robots = new RobotsCache(browserAgent())
+): Promise<ImpressumErgebnis> {
+	const seiten = await ladeSeiten(website, robots);
+	if (typeof seiten === 'string') return { impressum_status: seiten };
+	const { start, impressum } = seiten;
+	if (impressum) {
+		return {
+			...werteAus(impressum.text, impressum.url),
+			impressum_url: impressum.url,
+			impressum_status: 'ok'
+		};
 	}
 	// Oft steht das Impressum im Footer der Startseite.
 	return {
-		...werteAus(text(root), start.url),
+		...werteAus(start.text, start.url),
 		impressum_url: '',
 		impressum_status: 'kein Impressum gefunden'
 	};
+}
+
+export type AnschriftStatus = 'Adresse bestätigt' | 'Adresse nicht auf der Website' | Fehlschlag;
+
+/** Steht „Straße Hausnummer“ im Text? Zusätze (62a) und Bereiche (15-18) zählen als erste Nummer. */
+export function enthaeltAnschrift(inhalt: string, strasse: string, hausnummer: string): boolean {
+	const norm = (s: string) =>
+		s
+			.toLowerCase()
+			.replaceAll('ß', 'ss')
+			.replace(/str(?:\.|asse)?(?![a-zäöü])/g, ' strasse ')
+			.replace(/[^a-z0-9äöü]+/g, ' ')
+			.trim();
+	const nummer = /^\d+/.exec(hausnummer)?.[0];
+	const name = norm(strasse);
+	if (!nummer || !name) return false;
+	return new RegExp(`(?:^| )${name} ${nummer}(?!\\d)`).test(norm(inhalt));
+}
+
+/** Prüft, ob die Anschrift im Impressum oder auf der Startseite der Website steht. */
+export async function pruefeAnschrift(
+	website: string,
+	strasse: string,
+	hausnummer: string,
+	robots = new RobotsCache(browserAgent())
+): Promise<AnschriftStatus> {
+	const seiten = await ladeSeiten(website, robots);
+	if (typeof seiten === 'string') return seiten;
+	return [seiten.impressum, seiten.start].some(
+		(s) => s && enthaeltAnschrift(s.text, strasse, hausnummer)
+	)
+		? 'Adresse bestätigt'
+		: 'Adresse nicht auf der Website';
 }
 
 export interface LeseOptionen {

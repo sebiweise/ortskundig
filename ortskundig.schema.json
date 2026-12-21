@@ -114,6 +114,11 @@
 			"description": "GeoJSON-Datei mit den Bezirken als Linien entlang der Sammelstraßen oder als Flächen, Eigenschaft „bezirk“ je Feature (z. B. mit geojson.io gezeichnet). Firmen kommen in den nächstgelegenen Bezirk, den die Straßenliste für ihre Straße nennt.",
 			"examples": ["bezirke.geojson"]
 		},
+		"overture": {
+			"type": "boolean",
+			"default": false,
+			"description": "Firmen aus Overture Maps, die in OpenStreetMap fehlen, in vorschlaege.csv vorschlagen. Braucht „geofabrik“."
+		},
 		"bezirke_abstand": {
 			"type": "number",
 			"minimum": 5,

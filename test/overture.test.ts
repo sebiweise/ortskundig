@@ -69,6 +69,7 @@ describe('Anschriften', () => {
 	it.each([
 		['Hans-Böckler-Str. 62 A', 'Hans-Böckler-Str.', '62A'],
 		['Raiffeisenstraße 9-10, Halle 3', 'Raiffeisenstraße', '9-10'],
+		['Straße des 17. Juni 5', 'Straße des 17. Juni', '5'],
 		['Winkelsweg', 'Winkelsweg', '']
 	])('zerlegt %s', (anschrift, strasse, hausnummer) => {
 		expect(zerlegeAnschrift(anschrift)).toEqual({ strasse, hausnummer });
@@ -240,5 +241,8 @@ describe('pruefeVorschlaege', () => {
 		await pruefeVorschlaege(v, [], Date.now() - 1, pruefe);
 		expect(pruefe).not.toHaveBeenCalled();
 		expect(v[0].pruefung).toBe('nicht geprüft');
+		const bericht = berichtVorschlaege(v).join('\n');
+		expect(bericht).toContain('nicht geprüft');
+		expect(bericht).not.toContain('bestätigt');
 	});
 });

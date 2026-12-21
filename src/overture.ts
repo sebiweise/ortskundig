@@ -64,7 +64,7 @@ export type Vorschlag = Record<(typeof VORSCHLAG_FELDER)[number], string>;
 /** Neueste Ausgabe aus der Ordnerliste des Buckets; alte Ausgaben löscht Overture nach Wochen. */
 export function neuesteAusgabe(xml: string): string {
 	const ausgaben = [...xml.matchAll(/release\/(\d{4}-\d{2}-\d{2}\.\d+)\//g)].map((m) => m[1]);
-	const neueste = ausgaben.sort().at(-1);
+	const neueste = ausgaben.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).at(-1);
 	if (!neueste) throw new Error('keine Ausgabe von Overture Maps gefunden');
 	return neueste;
 }
@@ -92,7 +92,7 @@ COPY (
 ) TO '${ziel.replaceAll("'", "''")}' (FORMAT json, ARRAY true);`;
 }
 
-/** Lädt die Orte im Gebiet. Braucht das Programm `duckdb` (installiert die Action). */
+/** Lädt die Orte im Gebiet. Braucht `duckdb` (die Action installiert es und setzt DUCKDB). */
 export async function ladeOverture(
 	gebiet: Geometrie,
 	arbeitsordner: string
@@ -106,14 +106,17 @@ export async function ladeOverture(
 	console.log(`Lade Vorschläge aus Overture Maps ${ausgabe} …`);
 	const ziel = path.join(arbeitsordner, 'overture.json');
 	try {
-		execFileSync('duckdb', ['-c', abfrage(gebiet, ausgabe, ziel)], {
+		execFileSync(process.env.DUCKDB || 'duckdb', ['-c', abfrage(gebiet, ausgabe, ziel)], {
 			stdio: ['ignore', 'ignore', 'pipe'],
 			timeout: 5 * 60_000
 		});
 	} catch (e) {
 		const fehler = e as NodeJS.ErrnoException & { stderr?: Buffer };
 		if (fehler.code === 'ENOENT')
-			throw new Error('Das Programm „duckdb“ fehlt (https://duckdb.org).', { cause: e });
+			throw new Error(
+				'Das Programm „duckdb“ fehlt (https://duckdb.org); Pfad notfalls in der Umgebungsvariable DUCKDB angeben.',
+				{ cause: e }
+			);
 		throw new Error(`duckdb: ${fehler.stderr?.toString().trim().slice(0, 500) || fehler.message}`, {
 			cause: e
 		});
@@ -142,10 +145,10 @@ const KEIN_BETRIEB = new Set([
 
 /** „Hans-Böckler-Str. 62 A, 1. OG“ → Straße und Hausnummer. */
 export function zerlegeAnschrift(anschrift: string): { strasse: string; hausnummer: string } {
-	const teil = anschrift.split(',')[0].trim();
-	const m = /^(\D.*?)\s*(\d+(?:\s?[a-z])?(?:\s*[-–/]\s*\d+(?:\s?[a-z])?)?)$/i.exec(teil);
-	return m
-		? { strasse: m[1].trim(), hausnummer: m[2].replace(/\s/g, '') }
+	const teil = anschrift.split(',')[0].replace(/\s+/g, ' ').trim();
+	const m = /\d+ ?[a-z]?(?: ?[-–/] ?\d+ ?[a-z]?)?$/i.exec(teil);
+	return m?.index
+		? { strasse: teil.slice(0, m.index).trim(), hausnummer: m[0].replaceAll(' ', '') }
 		: { strasse: teil, hausnummer: '' };
 }
 
@@ -217,8 +220,8 @@ const ausFirma = (f: Firma): Eintrag => ({
 	strasse: f.strasse,
 	hausnummer: f.hausnummer,
 	website: f.website,
-	lat: f.lat ? Number(f.lat) : NaN,
-	lon: f.lon ? Number(f.lon) : NaN
+	lat: f.lat ? Number(f.lat) : Number.NaN,
+	lon: f.lon ? Number(f.lon) : Number.NaN
 });
 
 /**
@@ -263,8 +266,8 @@ export function findeVorschlaege(
 				strasse: e.tags?.['addr:street'] ?? '',
 				hausnummer: e.tags?.['addr:housenumber'] ?? '',
 				website: e.tags?.website ?? e.tags?.['contact:website'] ?? '',
-				lat: e.lat ?? e.center?.lat ?? NaN,
-				lon: e.lon ?? e.center?.lon ?? NaN
+				lat: e.lat ?? e.center?.lat ?? Number.NaN,
+				lon: e.lon ?? e.center?.lon ?? Number.NaN
 			}))
 	];
 	const gefunden: { e: Eintrag; o: OvertureOrt }[] = [];
@@ -348,16 +351,19 @@ export function berichtVorschlaege(vorschlaege: Vorschlag[], max = 15): string[]
 		(a, b) => b.alle - a.alle || deutsch.compare(a.name, b.name)
 	);
 	const bestaetigt = vorschlaege.filter((v) => v.pruefung === BESTAETIGT).length;
+	const geprueft = vorschlaege.some((v) => v.pruefung !== 'nicht geprüft' && v.website);
 	const rest = strassen.length - max;
 	const kopf = ['', '### Vorschläge aus Overture Maps', ''];
 	if (!vorschlaege.length) return [...kopf, 'Keine weiteren Firmen gefunden.'];
 	return [
 		...kopf,
-		`**${vorschlaege.length}** mögliche Firmen, die nicht in der Liste stehen; bei **${bestaetigt}** steht die Adresse auf der Website der Firma. Alle stehen in \`vorschlaege.csv\`, bestätigte zuerst.`,
+		`**${vorschlaege.length}** mögliche Firmen, die nicht in der Liste stehen, siehe \`vorschlaege.csv\`. ${geprueft ? `Bei **${bestaetigt}** steht die Adresse auf der Website der Firma, diese stehen oben.` : 'Ihre Websites wurden nicht geprüft.'}`,
 		'',
 		'Bitte prüfen, die Daten können veraltet sein. Übernehmen: Zeile in `ergaenzungen.csv` kopieren. Ablehnen: Zeile kopieren und bei `ausschliessen` „ja“ eintragen.',
 		'',
-		...strassen.slice(0, max).map((s) => `- ${s.name}: ${s.alle}, davon ${s.bestaetigt} bestätigt`),
+		...strassen
+			.slice(0, max)
+			.map((s) => `- ${s.name}: ${s.alle}${geprueft ? `, davon ${s.bestaetigt} bestätigt` : ''}`),
 		...(rest > 0 ? ['', `… und ${rest} weitere ${rest === 1 ? 'Straße' : 'Straßen'}.`] : [])
 	];
 }

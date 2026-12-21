@@ -108,6 +108,11 @@
 				}
 			]
 		},
+		"firmen_nach_bezirk": {
+			"type": "boolean",
+			"default": true,
+			"description": "false = Bezirke nur auf der Karte zeigen und Firmen keinem Bezirk zuordnen, z. B. weil die Bezirke für Privathaushalte gelten und Firmen zentral angeschrieben werden."
+		},
 		"bezirke_karte": {
 			"type": "string",
 			"minLength": 1,

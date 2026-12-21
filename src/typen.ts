@@ -59,6 +59,8 @@ export interface Config {
 	titel: string;
 	/** Sammelbezirke: Bezirk → Straßen (optional mit Hausnummernbereich, z. B. "Hauptstraße 1-99"). */
 	bezirke: Record<string, string[]>;
+	/** false = Bezirke nur auf der Karte zeigen, Firmen keinem Bezirk zuordnen. */
+	firmen_nach_bezirk: boolean;
 	/** GeoJSON mit Bezirkslinien/-flächen (Eigenschaft „bezirk“), relativ zum Verzeichnis. */
 	bezirke_karte?: string;
 	/** Höchster Abstand in Metern zwischen Firma und Bezirkslinie (Standard 60). */

@@ -44,6 +44,8 @@ export function pruefeConfig(roh: unknown): Config {
 		overture: c.overture === undefined ? false : (c.overture as boolean),
 		titel: text('titel', false) || 'Firmenliste',
 		bezirke: {},
+		firmen_nach_bezirk:
+			c.firmen_nach_bezirk === undefined ? true : (c.firmen_nach_bezirk as boolean),
 		bezirke_karte: text('bezirke_karte', false) || undefined,
 		bezirke_abstand: c.bezirke_abstand === undefined ? 60 : (c.bezirke_abstand as number)
 	};
@@ -52,6 +54,9 @@ export function pruefeConfig(roh: unknown): Config {
 		!(cfg.bezirke_abstand >= 5 && cfg.bezirke_abstand <= 500)
 	) {
 		fehler.push('„bezirke_abstand“ muss eine Zahl zwischen 5 und 500 (Meter) sein.');
+	}
+	if (typeof cfg.firmen_nach_bezirk !== 'boolean') {
+		fehler.push('„firmen_nach_bezirk“ muss true oder false sein (ohne Anführungszeichen).');
 	}
 	if (c.bezirke !== undefined) {
 		const b = c.bezirke;

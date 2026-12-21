@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.12.0 – 2026-12-21
+
 - **Neu: Vorschläge aus Overture Maps.** Mit `"overture": true` in der Config sucht ortskundig Firmen, die in OpenStreetMap fehlen, prüft ihre Adresse auf der Website und schreibt sie nach `vorschlaege.csv`. Der Bericht nennt die Anzahl je Straße. In die Liste kommen sie erst, wenn ihr sie in `ergaenzungen.csv` übernehmt.
 - **Ergänzungen:** Firmen aus `ergaenzungen.csv` ohne Koordinaten bekommen die Position ihrer Adresse. Sie stehen damit auf der Karte und werden mit Bezirkskarte einem Bezirk zugeordnet.
 

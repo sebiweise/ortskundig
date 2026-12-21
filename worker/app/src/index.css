@@ -27,6 +27,28 @@
 	--ring: oklch(0.708 0 0);
 }
 
+.dark {
+	color-scheme: dark;
+	--background: oklch(0.145 0 0);
+	--foreground: oklch(0.985 0 0);
+	--card: oklch(0.205 0 0);
+	--card-foreground: oklch(0.985 0 0);
+	--popover: oklch(0.205 0 0);
+	--popover-foreground: oklch(0.985 0 0);
+	--primary: oklch(0.62 0.19 27);
+	--primary-foreground: oklch(0.985 0 0);
+	--secondary: oklch(0.269 0 0);
+	--secondary-foreground: oklch(0.985 0 0);
+	--muted: oklch(0.269 0 0);
+	--muted-foreground: oklch(0.708 0 0);
+	--accent: oklch(0.269 0 0);
+	--accent-foreground: oklch(0.985 0 0);
+	--destructive: oklch(0.704 0.191 22.216);
+	--border: oklch(1 0 0 / 10%);
+	--input: oklch(1 0 0 / 15%);
+	--ring: oklch(0.556 0 0);
+}
+
 @theme inline {
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
@@ -59,4 +81,37 @@
 	body {
 		@apply bg-background text-foreground antialiased;
 	}
+}
+
+/* Karte im dunklen Modus: Kacheln etwas abdunkeln, Bedienelemente in den Farben der Oberfläche. */
+.dark .leaflet-tile-pane {
+	filter: brightness(0.7) contrast(1.15) saturate(0.85);
+}
+.dark .leaflet-container {
+	background: var(--background);
+}
+.dark .leaflet-bar a,
+.dark .leaflet-control-layers,
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip,
+.dark .leaflet-tooltip,
+.dark .leaflet-control-attribution {
+	background: var(--card);
+	color: var(--card-foreground);
+	border-color: var(--border);
+}
+.dark .leaflet-control-attribution a {
+	color: var(--muted-foreground);
+}
+.dark .leaflet-tooltip-top::before {
+	border-top-color: var(--card);
+}
+.dark .leaflet-tooltip-bottom::before {
+	border-bottom-color: var(--card);
+}
+.dark .leaflet-tooltip-left::before {
+	border-left-color: var(--card);
+}
+.dark .leaflet-tooltip-right::before {
+	border-right-color: var(--card);
 }

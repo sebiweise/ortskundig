@@ -14,13 +14,10 @@ export function Uebersicht({ praefix }: { praefix: string }) {
 	);
 	if (stand.zustand === 'laedt') return <Laedt />;
 	if (stand.zustand === 'fehler') return <Fehler text={stand.fehler} />;
-	const { email, jahrgaenge, weitere } = stand.daten;
+	const { jahrgaenge, weitere } = stand.daten;
 	return (
 		<>
-			<div>
-				<h1 className="text-2xl font-semibold tracking-tight">Listen</h1>
-				<p className="text-sm text-muted-foreground">Angemeldet als {email || 'unbekannt'}.</p>
-			</div>
+			<h1 className="text-2xl font-semibold tracking-tight">Listen</h1>
 			{jahrgaenge.length === 0 && <p>Noch keine Listen.</p>}
 			{jahrgaenge.map((j) => (
 				<Card key={`${j.liste}/${j.jahr}`}>

@@ -1,6 +1,7 @@
 import { MapPinned } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { Konto, ThemeWahl } from '@/components/Kopfleiste';
 import { cn } from '@/lib/utils';
 
 export function Kopf({ children }: { children?: ReactNode }) {
@@ -11,7 +12,11 @@ export function Kopf({ children }: { children?: ReactNode }) {
 					<MapPinned className="size-5 text-primary" />
 					Listen
 				</a>
-				<div className="ml-auto flex items-center gap-2">{children}</div>
+				<div className="ml-auto flex items-center gap-2">
+					{children}
+					<ThemeWahl />
+					<Konto />
+				</div>
 			</div>
 		</header>
 	);

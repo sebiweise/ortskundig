@@ -41,7 +41,7 @@ export function Jahr({ liste, jahr }: { liste: string; jahr: string }) {
 						<Bericht md={j.bericht} />
 					) : (
 						<div className="space-y-4">
-							<Kennzahlen lauf={j.lauf} />
+							<Kennzahlen lauf={j.lauf} mitBezirken />
 							<p className="text-sm text-muted-foreground">
 								Für dieses Jahr gibt es keinen Bericht.
 							</p>

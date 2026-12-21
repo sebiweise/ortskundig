@@ -36,6 +36,11 @@ export interface Jahrgang {
 	bezirke: boolean;
 }
 
+/** /_/api/ich – wer ist angemeldet (für den Avatar im Header) */
+export interface Ich {
+	email: string;
+}
+
 export interface Uebersicht {
 	email: string;
 	jahrgaenge: Jahrgang[];

@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+## v1.11.0 – 2026-12-21
+
 - **Bericht:** Neuer Abschnitt „Mögliche Lücken“: nennt Straßen, an denen in OpenStreetMap mehrere Gewerbegebäude ohne Firmennamen stehen, mit Hausnummern und Link zur Karte. Dort fehlen vermutlich Betriebe in der Liste. Nur mit Geofabrik als Quelle.
 
 ## v1.10.0 – 2026-12-21

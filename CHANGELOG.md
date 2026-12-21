@@ -5,6 +5,8 @@
 
 ## Unveröffentlicht
 
+- **Neu: Bezirke nur auf der Karte.** Mit `"firmen_nach_bezirk": false` bleiben die Bezirke auf der Karte sichtbar, Firmen werden ihnen aber nicht zugeordnet. Gedacht für Vereine, deren Bezirke nur für Privathaushalte gelten.
+
 ## v1.12.0 – 2026-12-21
 
 - **Neu: Vorschläge aus Overture Maps.** Mit `"overture": true` in der Config sucht ortskundig Firmen, die in OpenStreetMap fehlen, prüft ihre Adresse auf der Website und schreibt sie nach `vorschlaege.csv`. Der Bericht nennt die Anzahl je Straße. In die Liste kommen sie erst, wenn ihr sie in `ergaenzungen.csv` übernehmt.

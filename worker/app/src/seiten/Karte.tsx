@@ -33,6 +33,7 @@ type Firmen = FeatureCollection<Point, Firma>;
 type Bezirke = FeatureCollection<Geometry, { bezirk: string }>;
 
 const PRIO_FARBE: Record<string, string> = { A: '#c62828', B: '#ef6c00', C: '#1565c0' };
+const OHNE_PRIO = '#37474f';
 const DEUTSCHLAND: L.LatLngTuple = [51.16, 10.45];
 
 /** Feste Farbe je Bezirk, in der sortierten Reihenfolge der Namen (goldener Winkel). */
@@ -78,7 +79,8 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 		]).then(
 			([firmen, bezirke]) => {
 				setDaten({ firmen, bezirke: bezirke?.features?.length ? bezirke : null });
-				if (bezirke?.features?.length) setFaerbung('bezirk');
+				if (bezirke?.features?.length && firmen.features.some((f) => f.properties?.bezirk))
+					setFaerbung('bezirk');
 			},
 			(e: Error) => setFehler(e.message)
 		);
@@ -110,6 +112,8 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 		return {
 			namen,
 			farbe,
+			// Gelten die Bezirke auch für Firmen? Sonst sind sie nur Hintergrund.
+			zugeordnet: !!bezirke && firmen.features.some((f) => f.properties?.bezirk),
 			schilder,
 			loecher: bezirke ? loecher(bezirke) : [],
 			grenzen: grenzen.isValid() ? grenzen : undefined
@@ -119,7 +123,7 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 	return (
 		<div className="flex h-dvh flex-col">
 			<Kopf>
-				{daten?.bezirke && (
+				{aufbereitet?.zugeordnet && (
 					<label className="flex items-center gap-2 text-sm">
 						<span className="hidden text-muted-foreground sm:inline">Punkte färben nach</span>
 						<select
@@ -196,7 +200,7 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 								</LayersControl.Overlay>
 							)}
 							{aufbereitet.loecher.length > 0 && (
-								<LayersControl.Overlay checked name="Außerhalb grau">
+								<LayersControl.Overlay checked={aufbereitet.zugeordnet} name="Außerhalb grau">
 									<Polygon
 										positions={[
 											[
@@ -220,7 +224,7 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 										const fuellung =
 											faerbung === 'bezirk'
 												? aufbereitet.farbe(p.bezirk)
-												: (PRIO_FARBE[(p.prioritaet ?? '').toUpperCase()] ?? '#777');
+												: (PRIO_FARBE[(p.prioritaet ?? '').toUpperCase()] ?? OHNE_PRIO);
 										return (
 											<CircleMarker
 												key={i}
@@ -250,7 +254,13 @@ export function Karte({ liste, jahr }: { liste: string; jahr: string }) {
 						eintraege={
 							faerbung === 'bezirk'
 								? aufbereitet.namen.map((n) => [n, aufbereitet.farbe(n)])
-								: Object.entries(PRIO_FARBE).map(([p, f]) => [`Priorität ${p}`, f])
+								: [
+										...Object.entries(PRIO_FARBE).map(([p, f]): [string, string] => [
+											`Priorität ${p}`,
+											f
+										]),
+										['Ohne Priorität', OHNE_PRIO]
+									]
 						}
 					/>
 				)}

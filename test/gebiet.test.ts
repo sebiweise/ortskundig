@@ -18,6 +18,7 @@ const cfg: Config = {
 	overture: false,
 	titel: 'Firmenliste',
 	bezirke: {},
+	firmen_nach_bezirk: true,
 	bezirke_abstand: 60
 };
 

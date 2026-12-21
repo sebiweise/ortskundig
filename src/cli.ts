@@ -181,7 +181,9 @@ async function main(): Promise<void> {
 			throw new Error(`${cfg.bezirke_karte}: ${(e as Error).message}`, { cause: e });
 		}
 	}
-	const ohneBezirkStrassen = ordneBezirke(firmen, cfg.bezirke, bezirksKarte, cfg.bezirke_abstand);
+	const ohneBezirkStrassen = cfg.firmen_nach_bezirk
+		? ordneBezirke(firmen, cfg.bezirke, bezirksKarte, cfg.bezirke_abstand)
+		: [];
 	const pruefung: BezirksPruefung = {
 		lage:
 			bezirksKarte && osmDaten.strassen
@@ -204,10 +206,12 @@ async function main(): Promise<void> {
 			websitesEnde
 		);
 	}
-	const bezirksNamen = [
-		...Object.keys(cfg.bezirke),
-		...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
-	];
+	const bezirksNamen = cfg.firmen_nach_bezirk
+		? [
+				...Object.keys(cfg.bezirke),
+				...(bezirksKarte ? bezirkeDerKarte(bezirksKarte).filter((b) => !(b in cfg.bezirke)) : [])
+			]
+		: [];
 	const mitBezirken = bezirksNamen.length > 0;
 
 	const vj = vorjahr(data, jahr);
@@ -324,7 +328,6 @@ function berichtBezirke(
 	pruefung: BezirksPruefung,
 	kartenDatei = 'bezirke.geojson'
 ): string[] {
-	if (!namen.length) return [];
 	const meter = (m: number) => `${Math.round(m)} m`;
 	const lage = pruefung.lage;
 	const daneben = lage ? lage.bezirke.filter((b) => b.median > LINIEN_WARNUNG) : [];
@@ -339,9 +342,11 @@ function berichtBezirke(
 						.map((b) => `${b.bezirk} ${meter(b.median)}`)
 						.join(
 							', '
-						)}). Meist ist die Karte beim Übertragen verschoben oder falsch skaliert worden. Dann ordnet \`bezirke_abstand\` Firmen an geteilten Straßen womöglich falsch zu – bitte die Linien neu an den Straßen ausrichten.`
+						)}). Meist ist die Karte beim Übertragen verschoben oder falsch skaliert worden.${namen.length ? ' Dann ordnet `bezirke_abstand` Firmen an geteilten Straßen womöglich falsch zu.' : ''} Bitte die Linien neu an den Straßen ausrichten.`
 				]
 			: [];
+	// Bezirke nur auf der Karte (firmen_nach_bezirk: false): keine Zahlen, nur die Lage der Linien.
+	if (!namen.length) return warnungLage;
 	const warnungNamen = pruefung.unbekannt.length
 		? [
 				'',

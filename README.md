@@ -92,15 +92,16 @@ Tipp: Mit einem Dependabot-Eintrag für `github-actions` bekommt ihr neue ortsku
 
 ### Optionen der Action
 
-| Input               | Standard          | Bedeutung                                                                                |
-| ------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
-| `verzeichnis`       | `.`               | Ordner mit `ortskundig.json`, `ergaenzungen.csv` und `data/`                             |
-| `config`            | `ortskundig.json` | Name der Config-Datei                                                                    |
-| `jahr`              | aktuelles Jahr    | Jahr der Liste                                                                           |
-| `impressum`         | `true`            | `false` = keine Websites abrufen                                                         |
-| `pull-request`      | `true`            | `false` = nur erzeugen (z. B. um die Dateien selbst weiterzuverarbeiten)                 |
-| `overture`          | `false`           | `true` = fehlende Firmen aus Overture Maps vorschlagen (siehe unten)                     |
-| `workflows-starten` | –                 | z. B. `ci.yml security.yml`: für den PR-Branch starten (PRs von Actions lösen keine aus) |
+| Input                | Standard          | Bedeutung                                                                                |
+| -------------------- | ----------------- | ---------------------------------------------------------------------------------------- |
+| `verzeichnis`        | `.`               | Ordner mit `ortskundig.json`, `ergaenzungen.csv` und `data/`                             |
+| `config`             | `ortskundig.json` | Name der Config-Datei                                                                    |
+| `jahr`               | aktuelles Jahr    | Jahr der Liste                                                                           |
+| `impressum`          | `true`            | `false` = keine Websites abrufen                                                         |
+| `pull-request`       | `true`            | `false` = nur erzeugen (z. B. um die Dateien selbst weiterzuverarbeiten)                 |
+| `overture`           | `false`           | `true` = fehlende Firmen aus Overture Maps vorschlagen (siehe unten)                     |
+| `firmen_nach_bezirk` | `true`            | `false` = Bezirke nur auf der Karte zeigen, Firmen nicht zuordnen (siehe unten)          |
+| `workflows-starten`  | –                 | z. B. `ci.yml security.yml`: für den PR-Branch starten (PRs von Actions lösen keine aus) |
 
 Outputs: `jahr`, `verzeichnis` (Ordner der Liste), `pull-request` (URL).
 
@@ -366,6 +367,18 @@ Quelle):
   PDF oder einem Bild übertragen wurde und dabei verschoben oder falsch skaliert ist.
 - **Straßennamen:** Namen aus `bezirke`, die es im Gebiet nicht gibt, listet er mit der
   wahrscheinlich gemeinten Schreibweise auf, z. B. „A.-Stader-Straße“ → „August-Stader-Straße“.
+
+### Bezirke nur für Privathaushalte
+
+Sammeln eure Bezirke nur bei Privathaushalten und schreibt ihr Firmen zentral an? Dann
+
+```json
+"firmen_nach_bezirk": false
+```
+
+setzen. Die Bezirke bleiben auf der Karte sichtbar, aber Firmen bekommen keinen Bezirk: keine Blätter
+je Bezirk in der Excel-Datei und keine Bezirkszahlen im Bericht. Für den Versand gibt es
+`serienbrief.csv`.
 
 ## Fehlende Firmen: Vorschläge aus Overture Maps
 

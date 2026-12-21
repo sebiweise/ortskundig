@@ -75,3 +75,13 @@ describe('overture', () => {
 		expect(() => pruefeConfig({ ...gueltig, overture: 'ja' })).toThrow(/„overture“ muss true/);
 	});
 });
+
+describe('firmen_nach_bezirk', () => {
+	it('ist an und muss true oder false sein', () => {
+		expect(pruefeConfig(gueltig).firmen_nach_bezirk).toBe(true);
+		expect(pruefeConfig({ ...gueltig, firmen_nach_bezirk: false }).firmen_nach_bezirk).toBe(false);
+		expect(() => pruefeConfig({ ...gueltig, firmen_nach_bezirk: 'nein' })).toThrow(
+			/„firmen_nach_bezirk“ muss true/
+		);
+	});
+});

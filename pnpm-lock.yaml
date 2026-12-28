@@ -18,8 +18,8 @@ importers:
         specifier: ^9.0.22
         version: 9.0.22
       write-excel-file:
-        specifier: ^4.1.20
-        version: 4.1.20(bare-buffer@3.7.4)
+        specifier: ^4.1.21
+        version: 4.1.21(bare-buffer@3.7.4)
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -2830,8 +2830,8 @@ packages:
     engines: {node: '>=22.19.0'}
     hasBin: true
 
-  write-excel-file@4.1.20:
-    resolution: {integrity: sha512-ScwyUEnu/h/sA2ecooJldoc42IjpecaEBognKaysQNdQBzdGMGsr+VtJw3AA03S7boIuYB4MRb9fzaUgMkhcOg==}
+  write-excel-file@4.1.21:
+    resolution: {integrity: sha512-EEuv771yMAMnYAXlxwvD4iZQCStahLnyYc7cu2KG/r8iY8Vd6G8zSRmNK1Mmv00h9QP4bBtsHZZ8Sv0bQw6+ww==}
     engines: {node: '>=18'}
 
   ws@8.23.1:
@@ -5474,7 +5474,7 @@ snapshots:
       - utf-8-validate
       - vitest
 
-  write-excel-file@4.1.20(bare-buffer@3.7.4):
+  write-excel-file@4.1.21(bare-buffer@3.7.4):
     dependencies:
       archiver-node: 9.0.1(bare-buffer@3.7.4)
       fflate: 0.8.4

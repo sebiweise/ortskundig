@@ -7,3 +7,8 @@ allowBuilds:
   esbuild: true
   workerd: true
   sharp: false
+
+# Sicherheitskorrekturen für indirekte Abhängigkeiten (Dependabot-Alerts), jeweils innerhalb der
+# Major-Version, die das Elternpaket verlangt. Entfernen, sobald die Elternpakete sie selbst verlangen.
+overrides:
+  'minimatch@>=11.0.0 <11.0.25': ^11.0.25
